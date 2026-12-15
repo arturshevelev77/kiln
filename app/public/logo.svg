@@ -1,0 +1,19 @@
+<svg width="200" height="200" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_2_2)">
+<rect width="200" height="200" rx="46" fill="#19171E"/>
+<path d="M27 94L54 80L96 69L133 79L173 92L148 123L114 135L53 127L27 94Z" fill="#382232"/>
+<path d="M33 101L62 112L93 107L121 115L114 135L53 127L33 101Z" fill="#593039"/>
+<path d="M121 115L167 97L173 92L148 123L114 135L121 115Z" fill="#432635"/>
+<path d="M27 94L59 105L93 101L120 108L148 95L173 92L167 97L93 107L121 115L62 112L33 101L27 94Z" fill="#F66A3A"/>
+<path d="M59 105L93 101L120 108L148 95L145 103L121 115L93 107L62 112L59 105Z" fill="#FFAA63"/>
+<path d="M27 94L54 80L93 101L59 105L27 94Z" fill="#53475F"/>
+<path d="M54 80L96 69L133 79L93 101L54 80Z" fill="#756480"/>
+<path d="M133 79L93 101L120 108L148 95L133 79Z" fill="#4F405D"/>
+<path d="M133 79L148 95L173 92L133 79Z" fill="#665470"/>
+</g>
+<defs>
+<clipPath id="clip0_2_2">
+<rect width="200" height="200" fill="white"/>
+</clipPath>
+</defs>
+</svg>
