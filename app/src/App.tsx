@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import "@fontsource/gruppo/400.css";
 import "./App.css";
 import { registerVisit, saveStats, type Stats } from "./stats";
@@ -23,12 +24,6 @@ const PAGES: { id: Page; label: string }[] = [
   { id: "stats", label: "Статистика" },
   { id: "settings", label: "Настройки" },
 ];
-
-// Заглушка до подключения llama.cpp: показывает форму будущего ответа агента.
-const STUB_STEPS = ["Разбираю запрос", "Проверяю, нужен ли веб-поиск", "Формулирую ответ"];
-function stubReply(prompt: string): string {
-  return `Пока модель не подключена, это заглушка. Ты написал: «${prompt.slice(0, 120)}». Когда появится llama.cpp, здесь будет настоящий ответ.`;
-}
 
 function ThinkingDots() {
   return (
@@ -73,6 +68,42 @@ function App() {
     });
   }
 
+  // Токены, завершение и ошибки приходят событиями из Rust (src-tauri/src/llm.rs).
+  const acc = useRef<Record<string, string>>({});
+  useEffect(() => {
+    let disposed = false;
+    const fns: UnlistenFn[] = [];
+    const track = (p: Promise<UnlistenFn>) => p.then((f) => (disposed ? f() : fns.push(f)));
+
+    track(
+      listen<{ id: string; delta: string }>("chat-token", (e) => {
+        const { id, delta } = e.payload;
+        acc.current[id] = (acc.current[id] ?? "") + delta;
+        setMessages((m) => m.map((x) => (String(x.id) === id ? { ...x, text: x.text + delta } : x)));
+      }),
+    );
+    track(
+      listen<{ id: string; cancelled: boolean }>("chat-done", (e) => {
+        const { id } = e.payload;
+        setMessages((m) => m.map((x) => (String(x.id) === id ? { ...x, done: true } : x)));
+        setBusy(false);
+      }),
+    );
+    track(
+      listen<{ id: string; message: string }>("chat-error", (e) => {
+        const { id, message } = e.payload;
+        setMessages((m) =>
+          m.map((x) => (String(x.id) === id ? { ...x, text: x.text || `Ошибка: ${message}`, done: true } : x)),
+        );
+        setBusy(false);
+      }),
+    );
+    return () => {
+      disposed = true;
+      fns.forEach((f) => f());
+    };
+  }, []);
+
   async function send() {
     const text = input.trim();
     if (!text || busy) return;
@@ -80,29 +111,37 @@ function App() {
     setBusy(true);
     const userMsg: Msg = { id: nextId.current++, role: "user", text, done: true };
     const botId = nextId.current++;
-    setMessages((m) => [...m, userMsg, { id: botId, role: "assistant", text: "", steps: [], done: false }]);
+    setMessages((m) => [...m, userMsg, { id: botId, role: "assistant", text: "", done: false }]);
     bump({ messagesSent: stats.messagesSent + 1 });
 
+    const history = [...messages, userMsg].map((m) => ({ role: m.role, content: m.text }));
     const started = performance.now();
-    // Шаги рассуждения появляются по одному, затем текст печатается по символам.
-    for (const step of STUB_STEPS) {
-      await wait(450);
-      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, steps: [...(x.steps ?? []), step] } : x)));
+    try {
+      // Первый запрос грузит модель (десятки секунд); повторные вызовы сразу возвращаются.
+      await invoke("start_model");
+      await invoke("chat_stream", {
+        id: String(botId),
+        messages: [{ role: "system", content: "Ты помогаешь пользователю в приложении Kiln. Отвечай на языке пользователя." }, ...history],
+      });
+    } catch (err) {
+      setMessages((m) =>
+        m.map((x) => (x.id === botId ? { ...x, text: x.text || `Ошибка: ${String(err)}`, done: true } : x)),
+      );
+      setBusy(false);
+      return;
     }
-    const full = stubReply(text);
-    for (let i = 1; i <= full.length; i++) {
-      await wait(18);
-      const slice = full.slice(0, i);
-      setMessages((m) => m.map((x) => (x.id === botId ? { ...x, text: slice } : x)));
-    }
-    setMessages((m) => m.map((x) => (x.id === botId ? { ...x, done: true } : x)));
+    const full = acc.current[String(botId)] ?? "";
+    delete acc.current[String(botId)];
     const secs = (performance.now() - started) / 1000;
     bump({
       repliesGenerated: stats.repliesGenerated + 1,
       charsGenerated: stats.charsGenerated + full.length,
       secondsGenerating: stats.secondsGenerating + secs,
     });
-    setBusy(false);
+  }
+
+  function stop() {
+    invoke("stop_generation").catch(() => {});
   }
 
   return (
@@ -173,7 +212,11 @@ function App() {
                 placeholder="Напиши сообщение"
                 rows={1}
               />
-              <button type="submit" disabled={busy || !input.trim()} className="send">↑</button>
+              {busy ? (
+                <button type="button" className="send" onClick={stop} aria-label="Остановить">■</button>
+              ) : (
+                <button type="submit" disabled={!input.trim()} className="send">↑</button>
+              )}
             </form>
           </section>
         )}
@@ -234,7 +277,5 @@ function Card({ label, value }: { label: string; value: string | number }) {
     </div>
   );
 }
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default App;

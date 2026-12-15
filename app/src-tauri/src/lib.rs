@@ -1,3 +1,5 @@
+pub mod llm;
+
 use serde::Serialize;
 use std::process::Command;
 
@@ -74,8 +76,21 @@ pub fn run() {
         }
     }
 
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![detect_hardware])
-        .run(tauri::generate_context!())
-        .expect("error while running Kiln");
+    let app = tauri::Builder::default()
+        .manage(llm::LlmState::default())
+        .invoke_handler(tauri::generate_handler![
+            detect_hardware,
+            llm::start_model,
+            llm::stop_model,
+            llm::stop_generation,
+            llm::chat_stream
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Kiln");
+
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            llm::shutdown(handle);
+        }
+    });
 }
