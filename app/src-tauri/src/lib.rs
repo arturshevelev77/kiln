@@ -65,6 +65,15 @@ fn detect_hardware() -> Hardware {
 }
 
 pub fn run() {
+    // На Linux с NVIDIA + Wayland WebKitGTK часто рисует пустое белое окно из-за DMA-BUF рендера.
+    // Отключаем его, если пользователь не задал переменную сам. Должно быть выставлено до старта webview.
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![detect_hardware])
         .run(tauri::generate_context!())
