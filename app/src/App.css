@@ -35,7 +35,6 @@ button, textarea { font: inherit; }
 }
 .nav-item:hover { background: var(--raise); color: var(--text); transform: translateX(2px); }
 .nav-item.active { background: var(--raise); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
-.side-foot { margin-top: auto; font-size: 12px; color: var(--muted); padding: 8px; }
 
 /* Main */
 .main { flex: 1; min-width: 0; position: relative; overflow: hidden; }
@@ -113,3 +112,35 @@ button, textarea { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Профиль внизу сайдбара + всплывающее меню */
+.account { margin-top: auto; position: relative; }
+.account-btn {
+  width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+  background: none; border: 0; color: var(--text); padding: 8px; border-radius: 10px; cursor: pointer;
+  transition: background .2s ease;
+}
+.account-btn:hover, .account-btn.active { background: var(--raise); }
+.account-avatar {
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #140d0a; font-weight: 700; font-size: 14px;
+}
+.account-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; flex: 1; }
+.account-name { font-size: 14px; }
+.account-sub { font-size: 12px; color: var(--muted); }
+.account-chev { color: var(--muted); transition: transform .2s ease; }
+.account-btn[aria-expanded="true"] .account-chev { transform: rotate(180deg); }
+
+.menu {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 20;
+  background: var(--raise); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .55); animation: menu-in .14s ease-out;
+}
+.menu-head { padding: 8px 10px 6px; font-size: 12px; color: var(--muted); }
+.menu-item {
+  width: 100%; display: flex; align-items: center; gap: 10px; background: none; border: 0;
+  color: var(--text); padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; font-size: 14px;
+}
+.menu-item:hover { background: var(--line); }
+.menu-item kbd { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

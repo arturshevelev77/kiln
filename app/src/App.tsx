@@ -49,6 +49,8 @@ function App() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -67,6 +69,26 @@ function App() {
       return next;
     });
   }
+
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) setMenuOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+      if (e.ctrlKey && e.key === ",") {
+        e.preventDefault();
+        setPage("settings");
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   // Токены, завершение и ошибки приходят событиями из Rust (src-tauri/src/llm.rs).
   const acc = useRef<Record<string, string>>({});
@@ -149,13 +171,49 @@ function App() {
       <aside className="sidebar">
         <Brand />
         <nav className="nav">
-          {PAGES.map((p) => (
+          {PAGES.filter((p) => p.id !== "settings").map((p) => (
             <button key={p.id} className={`nav-item ${page === p.id ? "active" : ""}`} onClick={() => setPage(p.id)}>
               {p.label}
             </button>
           ))}
         </nav>
-        <div className="side-foot">локально · {stats.visits} заход.</div>
+        <div className="account" ref={accountRef}>
+          {menuOpen && (
+            <div className="menu" role="menu">
+              <div className="menu-head">Локальный профиль</div>
+              <button
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setPage("settings");
+                  setMenuOpen(false);
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                </svg>
+                <span>Настройки</span>
+                <kbd>Ctrl+,</kbd>
+              </button>
+            </div>
+          )}
+          <button
+            className={`account-btn ${page === "settings" || menuOpen ? "active" : ""}`}
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+          >
+            <span className="account-avatar">K</span>
+            <span className="account-text">
+              <span className="account-name">Локально</span>
+              <span className="account-sub">{stats.visits} заход.</span>
+            </span>
+            <svg className="account-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 15 6-6 6 6" />
+            </svg>
+          </button>
+        </div>
       </aside>
 
       <main className="main">
