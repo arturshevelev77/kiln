@@ -26,6 +26,8 @@ import SettingsPage from "./pages/SettingsPage";
 import StatsPage from "./pages/StatsPage";
 import ToolsPage from "./pages/ToolsPage";
 import PluginsPage from "./pages/PluginsPage";
+import CatalogModal from "./components/CatalogModal";
+import { loadEnabled, type CatalogKind, type CmdItem } from "./catalog";
 
 type Meta = { tokens: number; seconds: number; tps: number; model: string };
 
@@ -151,25 +153,6 @@ function contentOf(m: Msg): string {
 
 const MAX_FILE_CHARS = 60000;
 
-// Навыки и MCP-серверы из вкладки «Плагины» (хранятся в localStorage).
-type CmdItem = { id: string; name: string; detail: string; kind: "skill" | "mcp" };
-
-function loadCatalog(): CmdItem[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem("kiln:plugins:v1") ?? "null");
-    if (!parsed) return [];
-    const pick = (xs: unknown, kind: CmdItem["kind"]): CmdItem[] =>
-      Array.isArray(xs)
-        ? xs
-            .filter((x) => x && x.enabled)
-            .map((x) => ({ id: String(x.id), name: String(x.name), detail: String(x.detail), kind }))
-        : [];
-    return [...pick(parsed.skills, "skill"), ...pick(parsed.mcp, "mcp")];
-  } catch {
-    return [];
-  }
-}
-
 function App() {
   const [page, setPage] = useState<Page>("chat");
   const [hw, setHw] = useState<Hardware | null>(null);
@@ -195,6 +178,8 @@ function App() {
   const [chatTitle, setChatTitle] = useState<string | null>(null);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [slashIdx, setSlashIdx] = useState(0);
+  const [catalogTab, setCatalogTab] = useState<CatalogKind | null>(null);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const [activeSkills, setActiveSkills] = useState<CmdItem[]>([]);
   const chatIdRef = useRef(chatId);
   chatIdRef.current = chatId;
@@ -602,7 +587,7 @@ function App() {
         continue;
       }
       try {
-        const text = await invoke<string>("read_skill", { path: it.detail });
+        const text = it.content ?? (await invoke<string>("read_skill", { path: it.detail }));
         parts.push(`Навык «${it.name}»:\n${text}`);
       } catch (err) {
         parts.push(`Навык «${it.name}» не удалось прочитать: ${String(err)}`);
@@ -966,7 +951,7 @@ function App() {
               {slashQuery !== null && (
                 <div className="pop up slash-pop" role="listbox">
                   {(() => {
-                    const items = loadCatalog().filter((it) =>
+                    const items = loadEnabled().filter((it) =>
                       it.name.toLowerCase().includes(slashQuery.toLowerCase()),
                     );
                     if (items.length === 0) {
@@ -993,7 +978,7 @@ function App() {
                       >
                         <span>/{it.name}</span>
                         <span className="muted small">
-                          {it.kind === "skill" ? "навык" : "MCP · не подключён"}
+                          {it.kind === "skill" ? "навык" : "плагин · MCP не подключён"}
                         </span>
                       </button>
                     ));
@@ -1042,7 +1027,7 @@ function App() {
                 }}
                 onKeyDown={(e) => {
                   if (slashQuery !== null) {
-                    const items = loadCatalog().filter((it) =>
+                    const items = loadEnabled().filter((it) =>
                       it.name.toLowerCase().includes(slashQuery.toLowerCase()),
                     );
                     const idx = Math.min(slashIdx, Math.max(items.length - 1, 0));
@@ -1095,6 +1080,28 @@ function App() {
                     <div className="pop up" role="menu">
                       <button type="button" className="menu-item" role="menuitem" onClick={() => fileRef.current?.click()}>
                         Прикрепить файл
+                      </button>
+                      <button
+                        type="button"
+                        className="menu-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setAttachOpen(false);
+                          setCatalogTab("skill");
+                        }}
+                      >
+                        Добавить навык…
+                      </button>
+                      <button
+                        type="button"
+                        className="menu-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setAttachOpen(false);
+                          setCatalogTab("mcp");
+                        }}
+                      >
+                        Добавить плагин (MCP)…
                       </button>
                       <div className="pop-hint">Текстовые файлы: .txt, .md, код, .csv, .json</div>
                     </div>
@@ -1199,7 +1206,14 @@ function App() {
 
         {page === "tools" && <ToolsPage settings={settings} onSaved={handleSettingsSaved} />}
 
-        {page === "plugins" && <PluginsPage />}
+        {page === "plugins" && <PluginsPage version={catalogVersion} onOpenCatalog={setCatalogTab} />}
+        {catalogTab && (
+          <CatalogModal
+            kind={catalogTab}
+            onClose={() => setCatalogTab(null)}
+            onChanged={() => setCatalogVersion((v) => v + 1)}
+          />
+        )}
 
         {page === "stats" && <StatsPage stats={stats} />}
 
