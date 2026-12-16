@@ -100,10 +100,33 @@ function ThinkingDots() {
   );
 }
 
-function Brand() {
+type HeatState = "idle" | "hot" | "cool";
+
+// Уголёк: пока активен (идёт генерация) — греется и дрожит, после — остывает около 2 секунд.
+function Ember({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const [heat, setHeat] = useState<HeatState>("idle");
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (active) {
+      wasActive.current = true;
+      setHeat("hot");
+      return;
+    }
+    if (!wasActive.current) return;
+    wasActive.current = false;
+    setHeat("cool");
+    const t = window.setTimeout(() => setHeat("idle"), 2400);
+    return () => window.clearTimeout(t);
+  }, [active]);
+  return <span className={`ember ${heat}`}>{children}</span>;
+}
+
+function Brand({ busy }: { busy: boolean }) {
   return (
     <div className="brand">
-      <img src="/logo.svg" alt="" className="avatar" />
+      <Ember active={busy}>
+        <img src="/logo.svg" alt="" className="avatar ember-core" />
+      </Ember>
       <span className="wordmark">Kiln</span>
     </div>
   );
@@ -567,7 +590,7 @@ function App() {
   return (
     <div className="shell">
       <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
-        <Brand />
+        <Brand busy={busy} />
         <nav className="nav">
           {PAGES.map((p) => (
             <button
@@ -704,7 +727,9 @@ function App() {
                   {m.role === "assistant" && (
                     <>
                       <div className="who">
-                        <img src="/logo.svg" alt="" className="mini" />
+                        <Ember active={!m.done}>
+                          <img src="/logo.svg" alt="" className="mini ember-core" />
+                        </Ember>
                         {(m.reasoning || (m.steps && m.steps.length > 0)) && (
                           <details className="steps" open={!m.done}>
                             <summary>{m.done ? "Ход работы" : "Работаю…"}</summary>

@@ -376,3 +376,33 @@ input:disabled, textarea:disabled { opacity: .5; }
 .sidebar-toggle:hover { color: var(--text); background: var(--raise); }
 .sidebar-toggle.open { left: 176px; }
 .sidebar-toggle.closed { left: 12px; }
+
+/* Ember: heats up while generating, trembles, cools down afterwards */
+@property --amp { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.ember { display: inline-flex; flex-shrink: 0; }
+.ember > .mini, .ember > .avatar { margin-top: 0; }
+.ember-core {
+  --amp: 0px;
+  transition: filter 2.2s ease, --amp 2.2s ease-out, transform .4s ease;
+}
+.ember.hot .ember-core {
+  --amp: 0.9px;
+  transition: filter .8s ease-in, --amp .4s ease-in, transform .4s ease;
+  filter: brightness(1.2) drop-shadow(0 0 4px rgba(246, 106, 58, .75)) drop-shadow(0 0 12px rgba(255, 130, 60, .4));
+  animation: ember-tremble .16s linear infinite;
+}
+.ember.cool .ember-core {
+  --amp: 0px;
+  filter: brightness(1) drop-shadow(0 0 0 rgba(246, 106, 58, 0));
+  animation: ember-tremble .16s linear infinite;
+}
+@keyframes ember-tremble {
+  0%   { transform: translate(0, 0); }
+  25%  { transform: translate(calc(var(--amp) * -1), calc(var(--amp) * .4)); }
+  50%  { transform: translate(var(--amp), calc(var(--amp) * -.3)); }
+  75%  { transform: translate(calc(var(--amp) * -.6), calc(var(--amp) * -.2)); }
+  100% { transform: translate(0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ember.hot .ember-core, .ember.cool .ember-core { animation: none; }
+}
