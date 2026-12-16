@@ -140,6 +140,9 @@ function App() {
   const composerBarRef = useRef<HTMLDivElement>(null);
   const [chatId, setChatId] = useState<string>(() => newChatId());
   const [chats, setChats] = useState<SavedChat[]>(() => loadChats());
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(
+    () => localStorage.getItem("kiln:sidebar") !== "closed",
+  );
   const accountRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
@@ -193,6 +196,10 @@ function App() {
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setMenuOpen(false);
+      if (e.ctrlKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
+      }
       if (e.ctrlKey && e.key === ",") {
         e.preventDefault();
         setPage("settings");
@@ -210,6 +217,14 @@ function App() {
   useEffect(() => {
     refreshModels();
   }, [page]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("kiln:sidebar", sidebarOpen ? "open" : "closed");
+    } catch {
+      /* best-effort */
+    }
+  }, [sidebarOpen]);
 
   // Сохраняем текущий чат, когда ответ завершён (во время стриминга не пишем на каждый токен).
   useEffect(() => {
@@ -551,7 +566,7 @@ function App() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
         <Brand />
         <nav className="nav">
           {PAGES.map((p) => (
@@ -659,6 +674,19 @@ function App() {
           </button>
         </div>
       </aside>
+      <button
+        type="button"
+        className={`sidebar-toggle ${sidebarOpen ? "open" : "closed"}`}
+        onClick={() => setSidebarOpen((v) => !v)}
+        title={sidebarOpen ? "Скрыть меню (Ctrl+B)" : "Показать меню (Ctrl+B)"}
+        aria-label={sidebarOpen ? "Скрыть меню" : "Показать меню"}
+        aria-expanded={sidebarOpen}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M9 4v16" />
+        </svg>
+      </button>
 
       <main className="main">
         {page === "chat" && (

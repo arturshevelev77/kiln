@@ -19,7 +19,7 @@ button, textarea { font: inherit; }
 
 /* Sidebar */
 .sidebar {
-  width: 220px; flex-shrink: 0; background: var(--panel);
+  width: 220px; flex-shrink: 0; background: var(--panel); transition: margin-left .25s ease;
   border-right: 1px solid var(--line); padding: 18px 12px;
   display: flex; flex-direction: column; gap: 8px;
 }
@@ -363,3 +363,16 @@ input:disabled, textarea:disabled { opacity: .5; }
 .chat-item:hover .chat-del, .chat-item.active .chat-del { opacity: 1; }
 .chat-del:hover:not(:disabled) { color: #ff8a7a; }
 .chat-del:disabled { opacity: .3; cursor: default; }
+
+/* Collapsible sidebar */
+.shell { position: relative; }
+.sidebar.collapsed { margin-left: -220px; }
+.sidebar-toggle {
+  position: absolute; top: 14px; z-index: 10; width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer;
+  transition: left .25s ease, color .2s ease, background .2s ease;
+}
+.sidebar-toggle:hover { color: var(--text); background: var(--raise); }
+.sidebar-toggle.open { left: 176px; }
+.sidebar-toggle.closed { left: 12px; }
