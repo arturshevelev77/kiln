@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "@fontsource/gruppo/400.css";
 import "./App.css";
 import { addDaily, dayKey, registerVisit, saveStats, type Stats } from "./stats";
@@ -160,9 +162,12 @@ function App() {
   const [modelOpen, setModelOpen] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
-  const composerBarRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
   const [chatId, setChatId] = useState<string>(() => newChatId());
   const [chats, setChats] = useState<SavedChat[]>(() => loadChats());
+  const [chatTitle, setChatTitle] = useState<string | null>(null);
+  const chatIdRef = useRef(chatId);
+  chatIdRef.current = chatId;
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(
     () => localStorage.getItem("kiln:sidebar") !== "closed",
   );
@@ -254,7 +259,7 @@ function App() {
     if (busy || messages.length === 0) return;
     const first = messages.find((m) => m.role === "user");
     const title =
-      first?.text.trim().slice(0, 60) || first?.files?.[0]?.name || "Чат без названия";
+      chatTitle || first?.text.trim().slice(0, 60) || first?.files?.[0]?.name || "Чат без названия";
     setChats((prev) => {
       const rest = prev.filter((c) => c.id !== chatId);
       return persistChats([
@@ -262,11 +267,11 @@ function App() {
         ...rest,
       ]);
     });
-  }, [messages, busy, chatId]);
+  }, [messages, busy, chatId, chatTitle]);
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
-      if (composerBarRef.current && !composerBarRef.current.contains(e.target as Node)) {
+      if (composerRef.current && !composerRef.current.contains(e.target as Node)) {
         setAttachOpen(false);
         setModelOpen(false);
       }
@@ -437,6 +442,7 @@ function App() {
     if (busy) return;
     setMessages([]);
     setChatId(newChatId());
+    setChatTitle(null);
     setInput("");
     setAttachments([]);
     setAttachNote(null);
@@ -449,6 +455,7 @@ function App() {
     nextId.current = Math.max(nextId.current, maxId + 1);
     setMessages(c.messages);
     setChatId(c.id);
+    setChatTitle(c.title);
     setInput("");
     setAttachments([]);
     setAttachNote(null);
@@ -461,6 +468,7 @@ function App() {
     if (id === chatId) {
       setMessages([]);
       setChatId(newChatId());
+      setChatTitle(null);
     }
   }
 
@@ -507,6 +515,37 @@ function App() {
     setAttachOpen(false);
   }
 
+  // Короткое название чата придумывает сама модель по первому сообщению.
+  async function generateTitle(cid: string, userText: string) {
+    const key = `title-${cid}`;
+    acc.current[key] = { text: "", tokens: 0, started: 0 };
+    try {
+      await invoke("chat_stream", {
+        id: key,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Придумай короткое название для чата: 2–4 слова, на языке сообщения, без кавычек и точки в конце. Ответь только названием.",
+          },
+          { role: "user", content: `/no_think\n${userText.slice(0, 1000)}` },
+        ],
+      });
+      const raw = (acc.current[key]?.text ?? "")
+        .replace(/<think>[\s\S]*?<\/think>/g, "")
+        .split("\n")[0]
+        .replace(/["«»“”*_`#]/g, "")
+        .replace(/[.!?]+$/, "")
+        .trim()
+        .slice(0, 60);
+      if (raw && chatIdRef.current === cid) setChatTitle(raw);
+    } catch {
+      /* название не критично: останется первое сообщение */
+    } finally {
+      delete acc.current[key];
+    }
+  }
+
   async function send() {
     const text = input.trim();
     const files = attachments;
@@ -530,7 +569,10 @@ function App() {
     }));
 
     const history = [...messages, userMsg].map((m) => ({ role: m.role, content: contentOf(m) }));
+    const cid = chatId;
+    const needTitle = !chatTitle;
     await runAssistant(history, botId);
+    if (needTitle) generateTitle(cid, text || files[0]?.name || "");
   }
 
   async function regenerate(index: number) {
@@ -713,7 +755,7 @@ function App() {
 
       <main className="main">
         {page === "chat" && (
-          <section className="chat">
+          <section className={`chat ${messages.length === 0 ? "is-empty" : ""}`}>
             <div className="thread" ref={scroller}>
               {messages.length === 0 && (
                 <div className="empty fade-in">
@@ -747,7 +789,13 @@ function App() {
                         )}
                       </div>
                       <div className={`bubble assistant ${m.error ? "error" : ""}`}>
-                        {!m.text && !m.done ? <ThinkingDots /> : m.text}
+                        {!m.text && !m.done ? (
+                          <ThinkingDots />
+                        ) : (
+                          <div className="md">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                          </div>
+                        )}
                         {!m.done && m.text && <span className="caret" />}
                       </div>
                       {m.done && m.text && (
@@ -828,50 +876,32 @@ function App() {
                 ))}
               </div>
             )}
-            <div className="genbar">
-              {busy ? (
-                <>
-                  <span className="gen-dot" />
-                  <span>
-                    {live && live.tokens > 0
-                      ? `${live.tps.toFixed(1)} ток/с · ${live.tokens} ток.`
-                      : "Загрузка модели / ожидание первого токена…"}
-                  </span>
-                </>
-              ) : stats.lastTokensPerSecond > 0 ? (
-                <span className="muted">
-                  Последняя скорость: {stats.lastTokensPerSecond.toFixed(1)} ток/с
-                  {stats.lastModel ? ` · ${stats.lastModel}` : ""}
-                </span>
-              ) : (
-                <span className="muted">Готово к генерации</span>
-              )}
-            </div>
-            {(attachments.length > 0 || attachNote) && (
-              <div className="att-bar">
-                {attachments.map((f, i) => (
-                  <span key={i} className="chip att-chip">
-                    {f.name}
-                    <button
-                      type="button"
-                      className="att-x"
-                      aria-label={`Убрать ${f.name}`}
-                      onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-                {attachNote && <span className="muted small">{attachNote}</span>}
-              </div>
-            )}
             <form
               className="composer"
+              ref={composerRef}
               onSubmit={(e) => {
                 e.preventDefault();
                 send();
               }}
             >
+              {(attachments.length > 0 || attachNote) && (
+                <div className="att-bar">
+                  {attachments.map((f, i) => (
+                    <span key={i} className="chip att-chip">
+                      {f.name}
+                      <button
+                        type="button"
+                        className="att-x"
+                        aria-label={`Убрать ${f.name}`}
+                        onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {attachNote && <span className="muted small">{attachNote}</span>}
+                </div>
+              )}
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -884,109 +914,122 @@ function App() {
                 placeholder="Напиши сообщение"
                 rows={1}
               />
-              {busy ? (
-                <button type="button" className="send" onClick={stop} aria-label="Остановить">
-                  ■
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!input.trim() && attachments.length === 0}
-                  className="send"
-                >
-                  ↑
-                </button>
-              )}
-            </form>
-            <div className="composer-bar" ref={composerBarRef}>
-              <div className="cb-left">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Добавить"
-                  title="Добавить"
-                  aria-expanded={attachOpen}
-                  onClick={() => {
-                    setModelOpen(false);
-                    setAttachOpen((v) => !v);
-                  }}
-                >
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </button>
-                {attachOpen && (
-                  <div className="pop up" role="menu">
-                    <button
-                      type="button"
-                      className="menu-item"
-                      role="menuitem"
-                      onClick={() => fileRef.current?.click()}
-                    >
-                      Прикрепить файл
-                    </button>
-                    <div className="pop-hint">Текстовые файлы: .txt, .md, код, .csv, .json</div>
-                  </div>
-                )}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    addFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-              </div>
-              <div className="cb-right">
-                <button
-                  type="button"
-                  className="model-pick"
-                  aria-expanded={modelOpen}
-                  onClick={() => {
-                    setAttachOpen(false);
-                    if (!modelOpen) refreshModels();
-                    setModelOpen((v) => !v);
-                  }}
-                >
-                  {settings.active_model ? shortModelName(settings.active_model) : "Выбрать модель"}
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-                {modelOpen && (
-                  <div className="pop up right" role="menu">
-                    {models.length === 0 && <div className="pop-hint">Скачанных моделей пока нет</div>}
-                    {models.map((m) => (
-                      <button
-                        key={m.path}
-                        type="button"
-                        className={`menu-item model-opt ${m.path === settings.active_model ? "on" : ""}`}
-                        role="menuitemradio"
-                        aria-checked={m.path === settings.active_model}
-                        onClick={() => selectModel(m.path)}
-                      >
-                        <span>{shortModelName(m.path)}</span>
-                        <span className="muted small">{formatBytes(m.size_bytes)}</span>
+              <div className="composer-foot">
+                <div className="cf-left">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Добавить"
+                    title="Добавить"
+                    aria-expanded={attachOpen}
+                    onClick={() => {
+                      setModelOpen(false);
+                      setAttachOpen((v) => !v);
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </button>
+                  {attachOpen && (
+                    <div className="pop up" role="menu">
+                      <button type="button" className="menu-item" role="menuitem" onClick={() => fileRef.current?.click()}>
+                        Прикрепить файл
                       </button>
-                    ))}
-                    <div className="pop-sep" />
-                    <button
-                      type="button"
-                      className="menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        setModelOpen(false);
-                        setPage("models");
-                      }}
-                    >
-                      Управление моделями…
+                      <div className="pop-hint">Текстовые файлы: .txt, .md, код, .csv, .json</div>
+                    </div>
+                  )}
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    multiple
+                    hidden
+                    onChange={(e) => {
+                      addFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                  <span className="cf-status">
+                    {busy ? (
+                      <>
+                        <span className="gen-dot" />
+                        <span className="muted">
+                          {live && live.tokens > 0
+                            ? `${live.tps.toFixed(1)} ток/с · ${live.tokens} ток.`
+                            : "Загрузка модели…"}
+                        </span>
+                      </>
+                    ) : stats.lastTokensPerSecond > 0 ? (
+                      <span className="muted">Последняя скорость: {stats.lastTokensPerSecond.toFixed(1)} ток/с</span>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="cf-right">
+                  <button
+                    type="button"
+                    className="model-pick"
+                    aria-expanded={modelOpen}
+                    onClick={() => {
+                      setAttachOpen(false);
+                      if (!modelOpen) refreshModels();
+                      setModelOpen((v) => !v);
+                    }}
+                  >
+                    {settings.active_model ? shortModelName(settings.active_model) : "Выбрать модель"}
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  {modelOpen && (
+                    <div className="pop up right" role="menu">
+                      {models.length === 0 && <div className="pop-hint">Скачанных моделей пока нет</div>}
+                      {models.map((m) => (
+                        <button
+                          key={m.path}
+                          type="button"
+                          className={`menu-item model-opt ${m.path === settings.active_model ? "on" : ""}`}
+                          role="menuitemradio"
+                          aria-checked={m.path === settings.active_model}
+                          onClick={() => selectModel(m.path)}
+                        >
+                          <span>{shortModelName(m.path)}</span>
+                          <span className="muted small">{formatBytes(m.size_bytes)}</span>
+                        </button>
+                      ))}
+                      <div className="pop-sep" />
+                      <button
+                        type="button"
+                        className="menu-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setModelOpen(false);
+                          setPage("models");
+                        }}
+                      >
+                        Управление моделями…
+                      </button>
+                    </div>
+                  )}
+                  {busy ? (
+                    <button type="button" className="send" onClick={stop} aria-label="Остановить">
+                      ■
                     </button>
-                  </div>
-                )}
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!input.trim() && attachments.length === 0}
+                      className="send"
+                      aria-label="Отправить"
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M17 17 7 7" />
+                        <path d="M7 15V7h8" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            </form>
           </section>
         )}
 
