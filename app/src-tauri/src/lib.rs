@@ -1,6 +1,7 @@
 pub mod autotune;
 pub mod gguf;
 pub mod llm;
+pub mod mcp;
 pub mod models;
 pub mod settings;
 pub mod sha256;
@@ -114,6 +115,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .manage(llm::LlmState::default())
+        .manage(mcp::McpRegistry::default())
         .manage(models::DownloadState::default())
         .invoke_handler(tauri::generate_handler![
             detect_hardware,

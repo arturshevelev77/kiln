@@ -788,6 +788,8 @@ pub async fn chat_stream(
     state: State<'_, LlmState>,
     id: String,
     messages: Vec<ChatMsg>,
+    mcp_servers: Option<Vec<crate::mcp::McpSpec>>,
+    mcp: State<'_, crate::mcp::McpRegistry>,
 ) -> Result<ChatResult, String> {
     state.cancel.store(false, Ordering::SeqCst);
     let cancel = state.cancel.clone();
@@ -798,11 +800,27 @@ pub async fn chat_stream(
         .iter()
         .map(|m| json!({ "role": m.role, "content": m.content }))
         .collect();
-    let tools = if s.tools_enabled {
+    // Без списка серверов (например, генерация названия чата) инструменты не даём.
+    let plain = mcp_servers.is_none();
+    let mut tools = if !plain && s.tools_enabled {
         crate::tools::definitions(&s)
     } else {
         Vec::new()
     };
+    let (mcp_tools, mcp_notes) = match &mcp_servers {
+        Some(specs) => mcp.tools_for(specs).await,
+        None => (Vec::new(), Vec::new()),
+    };
+    for note in &mcp_notes {
+        let _ = app.emit(
+            "agent-step",
+            AgentStepEvent {
+                id: id.clone(),
+                step: note.clone(),
+            },
+        );
+    }
+    tools.extend(crate::mcp::definitions(&mcp_tools));
 
     let fail = |app: &AppHandle, id: &str, msg: String| {
         let _ = app.emit(
@@ -901,7 +919,11 @@ pub async fn chat_stream(
                         ),
                     },
                 );
-                let observation = match crate::tools::execute(&app, &state, &id, tc, &s).await {
+                let observation_res = match mcp_tools.iter().find(|t| t.exposed == tc.name) {
+                    Some(t) => run_mcp_tool(&app, &state, &mcp, &id, t, &tc.arguments).await,
+                    None => crate::tools::execute(&app, &state, &id, tc, &s).await,
+                };
+                let observation = match observation_res {
                     Ok(text) => text,
                     Err(e) => format!(
                         "Ошибка инструмента: {e}. Исправь аргументы и попробуй снова, либо ответь без инструмента."
@@ -971,9 +993,40 @@ pub async fn chat_stream(
     Ok(res)
 }
 
+/// Вызов инструмента MCP-сервера: требует подтверждения пользователя.
+async fn run_mcp_tool(
+    app: &AppHandle,
+    state: &LlmState,
+    mcp: &crate::mcp::McpRegistry,
+    chat_id: &str,
+    tool: &crate::mcp::McpTool,
+    raw_args: &str,
+) -> Result<String, String> {
+    let args: Value = if raw_args.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(raw_args).map_err(|e| format!("аргументы должны быть JSON: {e}"))?
+    };
+    let approved = state
+        .ask_confirm(
+            app,
+            chat_id,
+            &format!("{}: {} {}", tool.server, tool.tool, short(raw_args.trim(), 300)),
+            "Модель вызывает инструмент подключённого MCP-сервера.",
+        )
+        .await;
+    if !approved {
+        return Err("пользователь отклонил вызов инструмента".into());
+    }
+    mcp.call(&tool.server, &tool.tool, args).await
+}
+
 /// Останавливает llama-server при выходе из приложения.
 pub fn shutdown(app: &AppHandle) {
     if let Some(state) = app.try_state::<LlmState>() {
         stop_child(&state);
+    }
+    if let Some(reg) = app.try_state::<crate::mcp::McpRegistry>() {
+        reg.shutdown_now();
     }
 }
