@@ -27,7 +27,8 @@ import StatsPage from "./pages/StatsPage";
 import ToolsPage from "./pages/ToolsPage";
 import PluginsPage from "./pages/PluginsPage";
 import CatalogModal from "./components/CatalogModal";
-import { loadEnabled, type CatalogKind, type CmdItem } from "./catalog";
+import { loadEnabled, loadStore, toggleItem, type CatalogKind, type CmdItem } from "./catalog";
+import Icon, { type IconName } from "./components/Icons";
 
 type Meta = { tokens: number; seconds: number; tps: number; model: string };
 
@@ -85,12 +86,12 @@ type Msg = {
 
 type Page = "chat" | "models" | "tools" | "plugins" | "stats" | "settings";
 
-const PAGES: { id: Page; label: string }[] = [
-  { id: "chat", label: "Чат" },
-  { id: "models", label: "Модели" },
-  { id: "tools", label: "Инструменты" },
-  { id: "plugins", label: "Плагины" },
-  { id: "stats", label: "Статистика" },
+const PAGES: { id: Page; label: string; icon: IconName }[] = [
+  { id: "chat", label: "Чат", icon: "chat" },
+  { id: "models", label: "Модели", icon: "cpu" },
+  { id: "tools", label: "Инструменты", icon: "wrench" },
+  { id: "plugins", label: "Плагины", icon: "plug" },
+  { id: "stats", label: "Статистика", icon: "bars" },
 ];
 
 const LAUNCH_KEYS: (keyof Settings)[] = [
@@ -179,6 +180,7 @@ function App() {
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [slashIdx, setSlashIdx] = useState(0);
   const [catalogTab, setCatalogTab] = useState<CatalogKind | null>(null);
+  const [sub, setSub] = useState<"skills" | "plugins" | null>(null);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [activeSkills, setActiveSkills] = useState<CmdItem[]>([]);
   const chatIdRef = useRef(chatId);
@@ -239,6 +241,10 @@ function App() {
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setMenuOpen(false);
+      if (e.ctrlKey && e.key.toLowerCase() === "u") {
+        e.preventDefault();
+        fileRef.current?.click();
+      }
       if (e.ctrlKey && e.key.toLowerCase() === "b") {
         e.preventDefault();
         setSidebarOpen((v) => !v);
@@ -260,6 +266,10 @@ function App() {
   useEffect(() => {
     refreshModels();
   }, [page]);
+
+  useEffect(() => {
+    if (!attachOpen) setSub(null);
+  }, [attachOpen]);
 
   useEffect(() => {
     try {
@@ -400,7 +410,12 @@ function App() {
     }
   }
 
-  async function runAssistant(history: { role: string; content: string }[], botId: number, extra = "") {
+  async function runAssistant(
+    history: { role: string; content: string }[],
+    botId: number,
+    extra = "",
+    mcpServers: { name: string; command: string }[] = enabledMcpSpecs(),
+  ) {
     const key = String(botId);
     acc.current[key] = { text: "", tokens: 0, started: 0 };
     setLive({ tokens: 0, tps: 0 });
@@ -413,6 +428,7 @@ function App() {
       const result = await invoke<ChatResult>("chat_stream", {
         id: key,
         messages: [{ role: "system", content: systemContent }, ...history],
+        mcpServers,
       });
       const full = acc.current[key]?.text ?? "";
       const modelPath = result.model || settings.active_model || "";
@@ -577,15 +593,36 @@ function App() {
     }
   }
 
+  function toggleMcp(id: string) {
+    toggleItem("mcp", id);
+    setCatalogVersion((v) => v + 1);
+  }
+
+  async function toggleWebSearch() {
+    const next = !settings.web_search_enabled;
+    try {
+      const saved = await invoke<Settings>("save_settings", {
+        settings: { ...settings, web_search_enabled: next, tools_enabled: next ? true : settings.tools_enabled },
+      });
+      handleSettingsSaved(saved);
+    } catch (err) {
+      setAttachNote(`Не удалось сохранить настройку: ${String(err)}`);
+    }
+  }
+
+  // Серверы, которые нужны агенту: выбранные через «/», иначе все включённые в каталоге.
+  function enabledMcpSpecs(): { name: string; command: string }[] {
+    return loadEnabled()
+      .filter((x) => x.kind === "mcp")
+      .map((x) => ({ name: x.name, command: x.detail }));
+  }
+
   // Текст навыков, выбранных через «/», добавляется в системную инструкцию только для этого запроса.
   async function buildSkillContext(items: CmdItem[]): Promise<string> {
     if (items.length === 0) return "";
     const parts: string[] = [];
     for (const it of items) {
-      if (it.kind === "mcp") {
-        parts.push(`MCP-сервер «${it.name}» выбран, но пока не подключён к агенту и модели недоступен.`);
-        continue;
-      }
+      if (it.kind === "mcp") continue;
       try {
         const text = it.content ?? (await invoke<string>("read_skill", { path: it.detail }));
         parts.push(`Навык «${it.name}»:\n${text}`);
@@ -593,6 +630,7 @@ function App() {
         parts.push(`Навык «${it.name}» не удалось прочитать: ${String(err)}`);
       }
     }
+    if (parts.length === 0) return "";
     return `Пользователь активировал для этого запроса:\n\n${parts.join("\n\n---\n\n")}`;
   }
 
@@ -626,7 +664,11 @@ function App() {
     const cid = chatId;
     const needTitle = !chatTitle;
     const extra = await buildSkillContext(skillsNow);
-    await runAssistant(history, botId, extra);
+    const mcpSel = skillsNow.filter((x) => x.kind === "mcp");
+    const mcpServers = mcpSel.length
+      ? mcpSel.map((x) => ({ name: x.name, command: x.detail }))
+      : enabledMcpSpecs();
+    await runAssistant(history, botId, extra, mcpServers);
     if (needTitle) generateTitle(cid, text || files[0]?.name || "");
   }
 
@@ -684,6 +726,11 @@ function App() {
     window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
   }
 
+  const skillItems = loadEnabled().filter((x) => x.kind === "skill");
+  const mcpAll = loadStore().mcp;
+  const mcpOn = mcpAll.filter((x) => x.enabled).length;
+  const skillsOn = activeSkills.filter((x) => x.kind === "skill").length;
+
   return (
     <div className="shell">
       <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
@@ -695,6 +742,7 @@ function App() {
               className={`nav-item ${page === p.id ? "active" : ""}`}
               onClick={() => setPage(p.id)}
             >
+              <Icon name={p.icon} />
               {p.label}
             </button>
           ))}
@@ -1077,33 +1125,132 @@ function App() {
                     </svg>
                   </button>
                   {attachOpen && (
-                    <div className="pop up" role="menu">
-                      <button type="button" className="menu-item" role="menuitem" onClick={() => fileRef.current?.click()}>
-                        Прикрепить файл
-                      </button>
+                    <div className="pop up plus-menu" role="menu">
                       <button
                         type="button"
-                        className="menu-item"
+                        className="menu-item mi"
                         role="menuitem"
                         onClick={() => {
                           setAttachOpen(false);
-                          setCatalogTab("skill");
+                          fileRef.current?.click();
                         }}
                       >
-                        Добавить навык…
+                        <Icon name="upload" />
+                        <span className="mi-label">Прикрепить файл</span>
+                        <kbd>Ctrl+U</kbd>
                       </button>
+                      <div className="pop-sep" />
+                      <div className="sub-wrap" onMouseEnter={() => setSub("skills")} onMouseLeave={() => setSub(null)}>
+                        <button type="button" className="menu-item mi" role="menuitem" aria-expanded={sub === "skills"}>
+                          <Icon name="book" />
+                          <span className="mi-label">Навыки</span>
+                          {skillsOn > 0 && <span className="mi-count">{skillsOn}</span>}
+                          <Icon name="chevron" className="mi-chev" />
+                        </button>
+                        {sub === "skills" && (
+                          <div className="pop sub-pop" role="menu">
+                            {skillItems.length === 0 && <div className="pop-hint">Навыков пока нет</div>}
+                            {skillItems.map((it) => {
+                              const on = activeSkills.some((x) => x.id === it.id);
+                              return (
+                                <button
+                                  key={it.id}
+                                  type="button"
+                                  className="menu-item mi"
+                                  role="menuitemcheckbox"
+                                  aria-checked={on}
+                                  onClick={() =>
+                                    setActiveSkills((prev) =>
+                                      prev.some((x) => x.id === it.id)
+                                        ? prev.filter((x) => x.id !== it.id)
+                                        : [...prev, it],
+                                    )
+                                  }
+                                >
+                                  <span className="mi-check-slot">{on && <Icon name="check" />}</span>
+                                  <span className="mi-label">{it.name}</span>
+                                </button>
+                              );
+                            })}
+                            <div className="pop-sep" />
+                            <button
+                              type="button"
+                              className="menu-item mi"
+                              role="menuitem"
+                              onClick={() => {
+                                setAttachOpen(false);
+                                setCatalogTab("skill");
+                              }}
+                            >
+                              <Icon name="catalog" />
+                              <span className="mi-label">Каталог навыков…</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="sub-wrap" onMouseEnter={() => setSub("plugins")} onMouseLeave={() => setSub(null)}>
+                        <button type="button" className="menu-item mi" role="menuitem" aria-expanded={sub === "plugins"}>
+                          <Icon name="plug" />
+                          <span className="mi-label">Плагины (MCP)</span>
+                          {mcpOn > 0 && <span className="mi-count">{mcpOn}</span>}
+                          <Icon name="chevron" className="mi-chev" />
+                        </button>
+                        {sub === "plugins" && (
+                          <div className="pop sub-pop" role="menu">
+                            {mcpAll.length === 0 && <div className="pop-hint">Плагинов пока нет</div>}
+                            {mcpAll.map((it) => (
+                              <button
+                                key={it.id}
+                                type="button"
+                                className="menu-item mi"
+                                role="menuitemcheckbox"
+                                aria-checked={it.enabled}
+                                onClick={() => toggleMcp(it.id)}
+                              >
+                                <span className="mi-check-slot">{it.enabled && <Icon name="check" />}</span>
+                                <span className="mi-label">{it.name}</span>
+                              </button>
+                            ))}
+                            <div className="pop-sep" />
+                            <button
+                              type="button"
+                              className="menu-item mi"
+                              role="menuitem"
+                              onClick={() => {
+                                setAttachOpen(false);
+                                setCatalogTab("mcp");
+                              }}
+                            >
+                              <Icon name="catalog" />
+                              <span className="mi-label">Каталог плагинов…</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="menu-item mi"
+                              role="menuitem"
+                              onClick={() => {
+                                setAttachOpen(false);
+                                setPage("plugins");
+                              }}
+                            >
+                              <Icon name="plug" />
+                              <span className="mi-label">Управление плагинами…</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="pop-sep" />
                       <button
                         type="button"
-                        className="menu-item"
-                        role="menuitem"
-                        onClick={() => {
-                          setAttachOpen(false);
-                          setCatalogTab("mcp");
-                        }}
+                        className="menu-item mi"
+                        role="menuitemcheckbox"
+                        aria-checked={settings.web_search_enabled}
+                        onClick={toggleWebSearch}
                       >
-                        Добавить плагин (MCP)…
+                        <Icon name="globe" />
+                        <span className="mi-label">Веб-поиск</span>
+                        {settings.web_search_enabled && <Icon name="check" className="mi-check" />}
                       </button>
-                      <div className="pop-hint">Текстовые файлы: .txt, .md, код, .csv, .json</div>
                     </div>
                   )}
                   <input

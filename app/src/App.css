@@ -489,3 +489,25 @@ input:disabled, textarea:disabled { opacity: .5; }
 .custom-form input { min-width: 0; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 4px; }
 .panel-head h2 { margin: 0; }
+
+/* Sidebar icons */
+.nav-item { display: flex; align-items: center; gap: 10px; }
+.nav-item .icon { flex-shrink: 0; opacity: .75; }
+.nav-item.active .icon, .nav-item:hover .icon { opacity: 1; }
+.icon { display: block; flex-shrink: 0; }
+
+/* Plus menu (Claude-like) */
+.plus-menu { min-width: 272px; padding: 6px; }
+.mi { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; background: none; border-radius: 8px; color: var(--text); font-size: 13.5px; cursor: pointer; }
+.mi:hover { background: var(--raise); }
+.mi .icon { color: var(--muted); }
+.mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi kbd { color: var(--muted); font-size: 11px; font-family: inherit; }
+.mi-count { font-size: 11px; color: var(--accent); background: var(--ember-glow); border-radius: 99px; padding: 1px 7px; }
+.mi-chev { margin-left: auto; }
+.mi-check { color: var(--accent); margin-left: auto; }
+.mi-check-slot { width: 14px; display: inline-flex; justify-content: center; }
+.mi-check-slot .icon { color: var(--accent); }
+.sub-wrap { position: relative; }
+.sub-wrap::after { content: ""; position: absolute; left: 100%; top: 0; width: 12px; height: 100%; }
+.sub-pop { left: calc(100% + 6px); top: -6px; bottom: auto; min-width: 250px; max-height: 320px; overflow-y: auto; }
