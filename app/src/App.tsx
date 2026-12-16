@@ -72,6 +72,7 @@ type Msg = {
   role: "user" | "assistant";
   text: string;
   files?: { name: string; text: string }[];
+  skills?: string[];
   reasoning?: string;
   steps?: string[];
   done: boolean;
@@ -150,6 +151,25 @@ function contentOf(m: Msg): string {
 
 const MAX_FILE_CHARS = 60000;
 
+// Навыки и MCP-серверы из вкладки «Плагины» (хранятся в localStorage).
+type CmdItem = { id: string; name: string; detail: string; kind: "skill" | "mcp" };
+
+function loadCatalog(): CmdItem[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("kiln:plugins:v1") ?? "null");
+    if (!parsed) return [];
+    const pick = (xs: unknown, kind: CmdItem["kind"]): CmdItem[] =>
+      Array.isArray(xs)
+        ? xs
+            .filter((x) => x && x.enabled)
+            .map((x) => ({ id: String(x.id), name: String(x.name), detail: String(x.detail), kind }))
+        : [];
+    return [...pick(parsed.skills, "skill"), ...pick(parsed.mcp, "mcp")];
+  } catch {
+    return [];
+  }
+}
+
 function App() {
   const [page, setPage] = useState<Page>("chat");
   const [hw, setHw] = useState<Hardware | null>(null);
@@ -173,6 +193,9 @@ function App() {
   const [chatId, setChatId] = useState<string>(() => newChatId());
   const [chats, setChats] = useState<SavedChat[]>(() => loadChats());
   const [chatTitle, setChatTitle] = useState<string | null>(null);
+  const [slashQuery, setSlashQuery] = useState<string | null>(null);
+  const [slashIdx, setSlashIdx] = useState(0);
+  const [activeSkills, setActiveSkills] = useState<CmdItem[]>([]);
   const chatIdRef = useRef(chatId);
   chatIdRef.current = chatId;
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(
@@ -392,12 +415,14 @@ function App() {
     }
   }
 
-  async function runAssistant(history: { role: string; content: string }[], botId: number) {
+  async function runAssistant(history: { role: string; content: string }[], botId: number, extra = "") {
     const key = String(botId);
     acc.current[key] = { text: "", tokens: 0, started: 0 };
     setLive({ tokens: 0, tps: 0 });
     try {
-      const systemContent = (settings.system_prompt || DEFAULT_SETTINGS.system_prompt).trim();
+      const systemContent = [(settings.system_prompt || DEFAULT_SETTINGS.system_prompt).trim(), extra]
+        .filter(Boolean)
+        .join("\n\n");
       // Первый запрос грузит модель (десятки секунд); повторные вызовы сразу возвращаются.
       await invoke("start_model");
       const result = await invoke<ChatResult>("chat_stream", {
@@ -567,12 +592,34 @@ function App() {
     }
   }
 
+  // Текст навыков, выбранных через «/», добавляется в системную инструкцию только для этого запроса.
+  async function buildSkillContext(items: CmdItem[]): Promise<string> {
+    if (items.length === 0) return "";
+    const parts: string[] = [];
+    for (const it of items) {
+      if (it.kind === "mcp") {
+        parts.push(`MCP-сервер «${it.name}» выбран, но пока не подключён к агенту и модели недоступен.`);
+        continue;
+      }
+      try {
+        const text = await invoke<string>("read_skill", { path: it.detail });
+        parts.push(`Навык «${it.name}»:\n${text}`);
+      } catch (err) {
+        parts.push(`Навык «${it.name}» не удалось прочитать: ${String(err)}`);
+      }
+    }
+    return `Пользователь активировал для этого запроса:\n\n${parts.join("\n\n---\n\n")}`;
+  }
+
   async function send() {
     const text = input.trim();
     const files = attachments;
-    if ((!text && files.length === 0) || busy) return;
+    const skillsNow = activeSkills;
+    if ((!text && files.length === 0 && skillsNow.length === 0) || busy) return;
     setInput("");
     setAttachments([]);
+    setActiveSkills([]);
+    setSlashQuery(null);
     setAttachNote(null);
     setBusy(true);
     const userMsg: Msg = {
@@ -580,6 +627,7 @@ function App() {
       role: "user",
       text,
       files: files.length ? files : undefined,
+      skills: skillsNow.length ? skillsNow.map((s) => s.name) : undefined,
       done: true,
     };
     const botId = nextId.current++;
@@ -592,7 +640,8 @@ function App() {
     const history = [...messages, userMsg].map((m) => ({ role: m.role, content: contentOf(m) }));
     const cid = chatId;
     const needTitle = !chatTitle;
-    await runAssistant(history, botId);
+    const extra = await buildSkillContext(skillsNow);
+    await runAssistant(history, botId, extra);
     if (needTitle) generateTitle(cid, text || files[0]?.name || "");
   }
 
@@ -861,6 +910,15 @@ function App() {
                   )}
                   {m.role === "user" && (
                     <>
+                      {m.skills && m.skills.length > 0 && (
+                        <div className="att-chips">
+                          {m.skills.map((n, i) => (
+                            <span key={i} className="chip skill-chip">
+                              /{n}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       {m.files && m.files.length > 0 && (
                         <div className="att-chips">
                           {m.files.map((f, i) => (
@@ -905,8 +963,58 @@ function App() {
                 send();
               }}
             >
-              {(attachments.length > 0 || attachNote) && (
+              {slashQuery !== null && (
+                <div className="pop up slash-pop" role="listbox">
+                  {(() => {
+                    const items = loadCatalog().filter((it) =>
+                      it.name.toLowerCase().includes(slashQuery.toLowerCase()),
+                    );
+                    if (items.length === 0) {
+                      return (
+                        <div className="pop-hint">
+                          Нет включённых плагинов с таким именем. Добавьте их во вкладке «Плагины».
+                        </div>
+                      );
+                    }
+                    const idx = Math.min(slashIdx, items.length - 1);
+                    return items.map((it, i) => (
+                      <button
+                        key={it.id}
+                        type="button"
+                        role="option"
+                        aria-selected={i === idx}
+                        className={`menu-item slash-item ${i === idx ? "on" : ""}`}
+                        onMouseEnter={() => setSlashIdx(i)}
+                        onClick={() => {
+                          setActiveSkills((prev) => (prev.some((x) => x.id === it.id) ? prev : [...prev, it]));
+                          setInput("");
+                          setSlashQuery(null);
+                        }}
+                      >
+                        <span>/{it.name}</span>
+                        <span className="muted small">
+                          {it.kind === "skill" ? "навык" : "MCP · не подключён"}
+                        </span>
+                      </button>
+                    ));
+                  })()}
+                </div>
+              )}
+              {(attachments.length > 0 || attachNote || activeSkills.length > 0) && (
                 <div className="att-bar">
+                  {activeSkills.map((s) => (
+                    <span key={s.id} className="chip att-chip skill-chip">
+                      /{s.name}
+                      <button
+                        type="button"
+                        className="att-x"
+                        aria-label={`Убрать ${s.name}`}
+                        onClick={() => setActiveSkills((prev) => prev.filter((x) => x.id !== s.id))}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
                   {attachments.map((f, i) => (
                     <span key={i} className="chip att-chip">
                       {f.name}
@@ -925,14 +1033,45 @@ function App() {
               )}
               <textarea
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setInput(v);
+                  const m = /^\/(\S*)$/.exec(v);
+                  setSlashQuery(m ? m[1] : null);
+                  setSlashIdx(0);
+                }}
                 onKeyDown={(e) => {
+                  if (slashQuery !== null) {
+                    const items = loadCatalog().filter((it) =>
+                      it.name.toLowerCase().includes(slashQuery.toLowerCase()),
+                    );
+                    const idx = Math.min(slashIdx, Math.max(items.length - 1, 0));
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setSlashQuery(null);
+                      return;
+                    }
+                    if (items.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                      e.preventDefault();
+                      const step = e.key === "ArrowDown" ? 1 : -1;
+                      setSlashIdx((idx + step + items.length) % items.length);
+                      return;
+                    }
+                    if (items.length > 0 && e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      const pick = items[idx];
+                      setActiveSkills((prev) => (prev.some((x) => x.id === pick.id) ? prev : [...prev, pick]));
+                      setInput("");
+                      setSlashQuery(null);
+                      return;
+                    }
+                  }
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     send();
                   }
                 }}
-                placeholder="Напиши сообщение"
+                placeholder="Напиши сообщение или / чтобы активировать навык"
                 rows={1}
               />
               <div className="composer-foot">
@@ -1038,7 +1177,7 @@ function App() {
                   ) : (
                     <button
                       type="submit"
-                      disabled={!input.trim() && attachments.length === 0}
+                      disabled={!input.trim() && attachments.length === 0 && activeSkills.length === 0}
                       className="send"
                       aria-label="Отправить"
                     >

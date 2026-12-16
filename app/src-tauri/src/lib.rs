@@ -76,6 +76,27 @@ fn detect_hardware() -> Hardware {
     detect_hardware_data()
 }
 
+// Читает навык: путь к папке (берётся SKILL.md) или к файлу. Ограничен по размеру.
+#[tauri::command]
+fn read_skill(path: String) -> Result<String, String> {
+    let expanded = match path.strip_prefix("~/") {
+        Some(rest) => match std::env::var_os("HOME") {
+            Some(home) => std::path::PathBuf::from(home).join(rest),
+            None => std::path::PathBuf::from(&path),
+        },
+        None => std::path::PathBuf::from(&path),
+    };
+    let file = if expanded.is_dir() { expanded.join("SKILL.md") } else { expanded };
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file.display(), e))?;
+    const LIMIT: usize = 40_000;
+    if text.chars().count() > LIMIT {
+        let cut: String = text.chars().take(LIMIT).collect();
+        Ok(format!("{cut}\n…(обрезано)"))
+    } else {
+        Ok(text)
+    }
+}
+
 pub fn run() {
     // На Linux с NVIDIA + Wayland WebKitGTK часто рисует пустое белое окно:
     // DMA-BUF рендерер и аппаратная композиция конфликтуют с проприетарным драйвером.
@@ -96,6 +117,7 @@ pub fn run() {
         .manage(models::DownloadState::default())
         .invoke_handler(tauri::generate_handler![
             detect_hardware,
+            read_skill,
             settings::get_settings,
             settings::save_settings,
             models::get_paths,
