@@ -749,9 +749,7 @@ function App() {
         </nav>
         <div className="chat-section">
           <button className="new-chat" onClick={newChat} disabled={busy}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <Icon name="plus" size={16} />
             Новый чат
           </button>
           <div className="chat-list-title">Чаты</div>
@@ -795,20 +793,7 @@ function App() {
                   setMenuOpen(false);
                 }}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-                </svg>
+                <Icon name="settings" size={18} />
                 <span>Настройки</span>
                 <kbd>Ctrl+,</kbd>
               </button>
@@ -825,20 +810,7 @@ function App() {
               <span className="account-name">Локально</span>
               <span className="account-sub">{stats.visits} заход.</span>
             </span>
-            <svg
-              className="account-chev"
-              viewBox="0 0 24 24"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 15 6-6 6 6" />
-            </svg>
+            <Icon name="chevronUp" size={14} className="account-chev" />
           </button>
         </div>
       </aside>
@@ -850,10 +822,7 @@ function App() {
         aria-label={sidebarOpen ? "Скрыть меню" : "Показать меню"}
         aria-expanded={sidebarOpen}
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M9 4v16" />
-        </svg>
+        <Icon name="panel" size={18} />
       </button>
 
       <main className="main">
@@ -875,6 +844,7 @@ function App() {
                         <Ember active={!m.done}>
                           <img src="/logo.svg" alt="" className="mini ember-core" />
                         </Ember>
+                        <span className="msg-name">{shortModelName(m.meta?.model || settings.active_model) || "Модель"}</span>
                         {(m.reasoning || (m.steps && m.steps.length > 0)) && (
                           <details className="steps" open={!m.done}>
                             <summary>{m.done ? "Ход работы" : "Работаю…"}</summary>
@@ -922,9 +892,9 @@ function App() {
                               onClick={() => copyAnswer(m.id, m.text)}
                             >
                               {copiedId === m.id ? (
-                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+                                <Icon name="check" size={16} />
                               ) : (
-                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                                <Icon name="copy" size={16} />
                               )}
                             </button>
                             <button
@@ -934,7 +904,7 @@ function App() {
                               disabled={busy}
                               onClick={() => regenerate(idx)}
                             >
-                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3" /><path d="M21 4v5h-5" /></svg>
+                              <Icon name="refresh" size={16} />
                             </button>
                           </span>
                         </div>
@@ -1120,9 +1090,7 @@ function App() {
                       setAttachOpen((v) => !v);
                     }}
                   >
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                      <path d="M12 5v14M5 12h14" />
-                    </svg>
+                    <Icon name="plus" size={18} />
                   </button>
                   {attachOpen && (
                     <div className="pop up plus-menu" role="menu">
@@ -1290,9 +1258,7 @@ function App() {
                     }}
                   >
                     {settings.active_model ? shortModelName(settings.active_model) : "Выбрать модель"}
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
+                    <Icon name="chevronDown" size={13} />
                   </button>
                   {modelOpen && (
                     <div className="pop up right" role="menu">
@@ -1335,10 +1301,7 @@ function App() {
                       className="send"
                       aria-label="Отправить"
                     >
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M17 17 7 7" />
-                        <path d="M7 15V7h8" />
-                      </svg>
+                      <Icon name="arrowUpLeft" size={16} />
                     </button>
                   )}
                 </div>

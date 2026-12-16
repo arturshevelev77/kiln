@@ -511,3 +511,14 @@ input:disabled, textarea:disabled { opacity: .5; }
 .sub-wrap { position: relative; }
 .sub-wrap::after { content: ""; position: absolute; left: 100%; top: 0; width: 12px; height: 100%; }
 .sub-pop { left: calc(100% + 6px); top: -6px; bottom: auto; min-width: 250px; max-height: 320px; overflow-y: auto; }
+
+/* Layout fixes: hero logo no longer clipped, + stays at the left of the composer */
+.chat.is-empty .thread { overflow: visible; padding-top: 28px; }
+.composer-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.cf-left { flex: initial; justify-self: start; min-width: 0; }
+.cf-right { justify-self: end; }
+.hero-avatar { animation-name: float-soft; }
+@keyframes float-soft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+/* Assistant author label */
+.msg-name { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-top: 6px; white-space: nowrap; flex-shrink: 0; }
