@@ -146,6 +146,11 @@ export function baseName(path: string | null | undefined): string {
   return parts[parts.length - 1] || path;
 }
 
+export function shortModelName(path: string | null | undefined): string {
+  const name = baseName(path).replace(/\.gguf$/i, "");
+  return name.replace(/[-_.](Q\d+(_[A-Z0-9]+)*|F16|F32|BF16|IQ\d\w*)$/i, "") || name;
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 Б";
   const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];

@@ -5,8 +5,8 @@ import "@fontsource/gruppo/400.css";
 import "./App.css";
 import { registerVisit, saveStats, type Stats } from "./stats";
 import {
-  baseName,
   DEFAULT_SETTINGS,
+  shortModelName,
   type ChatResult,
   type Hardware,
   type Paths,
@@ -285,7 +285,7 @@ function App() {
           secondsGenerating: prev.secondsGenerating + result.seconds,
           tokensGenerated: prev.tokensGenerated + result.tokens,
           lastTokensPerSecond: result.tokens_per_second,
-          lastModel: baseName(modelPath),
+          lastModel: shortModelName(modelPath),
         }));
       }
     } catch (err) {
@@ -466,15 +466,15 @@ function App() {
                         <img src="/logo.svg" alt="" className="mini" />
                         {(m.reasoning || (m.steps && m.steps.length > 0)) && (
                           <details className="steps" open={!m.done}>
-                            <summary>{m.done ? "Ход рассуждения" : "Думаю…"}</summary>
+                            <summary>{m.done ? "Ход работы" : "Работаю…"}</summary>
                             {m.steps && m.steps.length > 0 && (
-                              <ol>
-                                {m.steps.map((s, i) => (
+                              <ul className="step-list">
+                                {m.steps.map((st, i) => (
                                   <li key={i} className="step-in">
-                                    {s}
+                                    {st}
                                   </li>
                                 ))}
-                              </ol>
+                              </ul>
                             )}
                             {m.reasoning && <div className="reasoning">{m.reasoning}</div>}
                           </details>
@@ -492,17 +492,32 @@ function App() {
                               m.meta ? `${m.meta.tokens} ток.` : "",
                               m.meta ? `${m.meta.tps.toFixed(1)} ток/с` : "",
                               m.meta ? `${m.meta.seconds.toFixed(1)} с` : "",
-                              m.meta?.model ? baseName(m.meta.model) : "",
+                              m.meta?.model ? shortModelName(m.meta.model) : "",
                             ]
                               .filter(Boolean)
                               .join(" · ")}
                           </span>
                           <span className="msg-actions">
-                            <button className="icon-btn" onClick={() => copyAnswer(m.id, m.text)}>
-                              {copiedId === m.id ? "Скопировано" : "Копировать"}
+                            <button
+                              className="icon-btn"
+                              title={copiedId === m.id ? "Скопировано" : "Копировать"}
+                              aria-label="Копировать"
+                              onClick={() => copyAnswer(m.id, m.text)}
+                            >
+                              {copiedId === m.id ? (
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+                              ) : (
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                              )}
                             </button>
-                            <button className="icon-btn" disabled={busy} onClick={() => regenerate(idx)}>
-                              Перегенерировать
+                            <button
+                              className="icon-btn"
+                              title="Перегенерировать"
+                              aria-label="Перегенерировать"
+                              disabled={busy}
+                              onClick={() => regenerate(idx)}
+                            >
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3" /><path d="M21 4v5h-5" /></svg>
                             </button>
                           </span>
                         </div>

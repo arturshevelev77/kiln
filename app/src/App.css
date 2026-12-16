@@ -64,9 +64,11 @@ button, textarea { font: inherit; }
 .steps { margin: 0; color: var(--muted); font-size: 13px; flex: 1; }
 .steps summary { cursor: pointer; list-style: none; padding: 2px 0; }
 .steps summary::-webkit-details-marker { display: none; }
-.steps summary::before { content: "▸ "; display: inline-block; transition: transform .2s ease; }
-.steps[open] summary::before { transform: rotate(90deg); }
-.steps ol { margin: 6px 0 0 4px; padding-left: 18px; }
+.steps summary::after { content: "›"; display: inline-block; margin-left: 6px; font-size: 15px; transition: transform .2s ease; }
+.steps[open] summary::after { transform: rotate(90deg); }
+.step-list { list-style: none; margin: 6px 0 0 0; padding: 0; }
+.step-list li { padding: 3px 0; color: var(--muted); }
+.step-list li::after { content: "›"; margin-left: 6px; opacity: .6; }
 .step-in { animation: slideIn .35s ease both; }
 .reasoning { margin: 6px 0 2px; padding-left: 12px; border-left: 2px solid var(--line); line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 280px; overflow-y: auto; }
 
