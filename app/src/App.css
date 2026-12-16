@@ -332,3 +332,15 @@ input:disabled, textarea:disabled { opacity: .5; }
 .model-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .model-opt.on { color: var(--text); }
 .model-opt.on > span:first-child::before { content: "✓ "; color: var(--accent); }
+
+/* Stats charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-top: 18px; }
+.chart-wide { grid-column: 1 / -1; }
+.chart-card { background: var(--raise); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; font-size: 14px; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .axis { font-size: 10px; fill: var(--muted); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .dot { fill: var(--accent-2); }
+.chart-empty { color: var(--muted); font-size: 13px; padding: 48px 0; text-align: center; }

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import "@fontsource/gruppo/400.css";
 import "./App.css";
-import { registerVisit, saveStats, type Stats } from "./stats";
+import { addDaily, dayKey, registerVisit, saveStats, type Stats } from "./stats";
 import {
   DEFAULT_SETTINGS,
   type ChatResult,
@@ -320,6 +320,15 @@ function App() {
           tokensGenerated: prev.tokensGenerated + result.tokens,
           lastTokensPerSecond: result.tokens_per_second,
           lastModel: shortModelName(modelPath),
+          daily: addDaily(prev.daily, dayKey(), {
+            replies: 1,
+            tokens: result.tokens,
+            seconds: result.seconds,
+          }),
+          recent: [
+            ...prev.recent,
+            { at: new Date().toISOString(), tps: result.tokens_per_second, tokens: result.tokens },
+          ].slice(-60),
         }));
       }
     } catch (err) {
@@ -398,7 +407,10 @@ function App() {
     };
     const botId = nextId.current++;
     setMessages((m) => [...m, userMsg, { id: botId, role: "assistant", text: "", done: false }]);
-    updateStats((prev) => ({ messagesSent: prev.messagesSent + 1 }));
+    updateStats((prev) => ({
+      messagesSent: prev.messagesSent + 1,
+      daily: addDaily(prev.daily, dayKey(), { messages: 1 }),
+    }));
 
     const history = [...messages, userMsg].map((m) => ({ role: m.role, content: contentOf(m) }));
     await runAssistant(history, botId);
