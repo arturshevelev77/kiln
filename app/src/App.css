@@ -547,3 +547,10 @@ input:disabled, textarea:disabled { opacity: .5; }
   justify-content: flex-end;
   align-items: center;
 }
+
+/* About panel */
+.about { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.about-logo { width: 52px; height: 52px; border-radius: 14px; }
+.about-name { font-size: 18px; font-weight: 500; color: var(--text); }
+.about-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--muted); }
+.about-list code { color: var(--text); font-size: 12.5px; word-break: break-all; }

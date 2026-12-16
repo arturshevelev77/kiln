@@ -1,6 +1,7 @@
 import { useState as useNotifyState } from "react";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import {
   DEFAULT_SETTINGS,
   type AutotunePreview,
@@ -281,6 +282,7 @@ export default function SettingsPage({ settings, paths, onSaved }: Props) {
           </label>
           <NotifyToggle />
         </div>
+        <AboutPanel />
       </div>
     </section>
   );
@@ -308,5 +310,34 @@ function NotifyToggle() {
         <small className="muted">Показывается, если окно Kiln не в фокусе. Хранится на этом устройстве.</small>
       </span>
     </label>
+  );
+}
+
+const REPO_URL = "https://github.com/arturshevelev77/kiln";
+
+function AboutPanel() {
+  const [version, setVersion] = useState<string>("");
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => setVersion(""));
+  }, []);
+  return (
+    <div className="panel">
+      <h2>О программе</h2>
+      <div className="about">
+        <img src="/logo.svg" alt="" className="about-logo" />
+        <div>
+          <div className="about-name">Kiln</div>
+          <div className="muted small">Версия {version || "—"}</div>
+        </div>
+      </div>
+      <ul className="about-list">
+        <li>Лицензия: MIT</li>
+        <li>
+          Исходный код: <code>{REPO_URL}</code>
+        </li>
+        <li>Интерфейс: Tauri 2, React, TypeScript</li>
+        <li>Инференс: llama.cpp (llama-server)</li>
+      </ul>
+    </div>
   );
 }
