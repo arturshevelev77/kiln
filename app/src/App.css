@@ -452,3 +452,13 @@ input:disabled, textarea:disabled { opacity: .5; }
 .md table { border-collapse: collapse; margin: .6em 0 .9em; display: block; overflow-x: auto; max-width: 100%; }
 .md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
 .md th { background: var(--raise); font-weight: 600; }
+
+/* Plugins page */
+.plugin-form { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; margin: 12px 0 14px; }
+.plugin-form input { min-width: 0; }
+.plugin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plugin-item { display: flex; align-items: center; gap: 12px; background: var(--raise); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.plugin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.plugin-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--muted); }
+.plugin-toggle input { accent-color: var(--accent); }

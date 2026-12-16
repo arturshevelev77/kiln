@@ -91,6 +91,7 @@ pub fn run() {
     }
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .manage(llm::LlmState::default())
         .manage(models::DownloadState::default())
         .invoke_handler(tauri::generate_handler![

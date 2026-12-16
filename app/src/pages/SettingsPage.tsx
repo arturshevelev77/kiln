@@ -1,3 +1,4 @@
+import { useState as useNotifyState } from "react";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -278,8 +279,34 @@ export default function SettingsPage({ settings, paths, onSaved }: Props) {
               <small className="muted">Веб-поиск, чтение страниц и shell настраиваются во вкладке «Инструменты».</small>
             </span>
           </label>
+          <NotifyToggle />
         </div>
       </div>
     </section>
+  );
+}
+
+
+function NotifyToggle() {
+  const [on, setOn] = useNotifyState(() => localStorage.getItem("kiln:notify") !== "off");
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setOn(e.target.checked);
+          try {
+            localStorage.setItem("kiln:notify", e.target.checked ? "on" : "off");
+          } catch {
+            /* best-effort */
+          }
+        }}
+      />
+      <span>
+        Уведомлять о готовом ответе
+        <small className="muted">Показывается, если окно Kiln не в фокусе. Хранится на этом устройстве.</small>
+      </span>
+    </label>
   );
 }

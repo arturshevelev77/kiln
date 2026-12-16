@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import ReactMarkdown from "react-markdown";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 import remarkGfm from "remark-gfm";
 import "@fontsource/gruppo/400.css";
 import "./App.css";
@@ -20,6 +25,7 @@ import ModelsPage from "./pages/ModelsPage";
 import SettingsPage from "./pages/SettingsPage";
 import StatsPage from "./pages/StatsPage";
 import ToolsPage from "./pages/ToolsPage";
+import PluginsPage from "./pages/PluginsPage";
 
 type Meta = { tokens: number; seconds: number; tps: number; model: string };
 
@@ -74,12 +80,13 @@ type Msg = {
   meta?: Meta;
 };
 
-type Page = "chat" | "models" | "tools" | "stats" | "settings";
+type Page = "chat" | "models" | "tools" | "plugins" | "stats" | "settings";
 
 const PAGES: { id: Page; label: string }[] = [
   { id: "chat", label: "Чат" },
   { id: "models", label: "Модели" },
   { id: "tools", label: "Инструменты" },
+  { id: "plugins", label: "Плагины" },
   { id: "stats", label: "Статистика" },
 ];
 
@@ -372,6 +379,19 @@ function App() {
     };
   }, []);
 
+  // Уведомление о готовом ответе, только если окно не в фокусе и это включено в настройках.
+  async function notifyDone() {
+    if (localStorage.getItem("kiln:notify") === "off") return;
+    if (document.hasFocus()) return;
+    try {
+      let ok = await isPermissionGranted();
+      if (!ok) ok = (await requestPermission()) === "granted";
+      if (ok) sendNotification({ title: "Kiln", body: "Ответ готов" });
+    } catch {
+      /* уведомления недоступны в этой системе */
+    }
+  }
+
   async function runAssistant(history: { role: string; content: string }[], botId: number) {
     const key = String(botId);
     acc.current[key] = { text: "", tokens: 0, started: 0 };
@@ -404,6 +424,7 @@ function App() {
         ),
       );
       if (!result.cancelled) {
+        notifyDone();
         updateStats((prev) => ({
           repliesGenerated: prev.repliesGenerated + 1,
           charsGenerated: prev.charsGenerated + full.length,
@@ -1038,6 +1059,8 @@ function App() {
         )}
 
         {page === "tools" && <ToolsPage settings={settings} onSaved={handleSettingsSaved} />}
+
+        {page === "plugins" && <PluginsPage />}
 
         {page === "stats" && <StatsPage stats={stats} />}
 
