@@ -28,6 +28,37 @@ type ConfirmReq = {
   description: string;
 };
 
+type SavedChat = { id: string; title: string; updated: string; messages: Msg[] };
+
+const CHATS_KEY = "kiln:chats:v1";
+
+function newChatId(): string {
+  return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function loadChats(): SavedChat[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CHATS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+// Если localStorage переполнен, отбрасываем самые старые чаты, пока запись не пройдёт.
+function persistChats(list: SavedChat[]): SavedChat[] {
+  let cur = list;
+  for (;;) {
+    try {
+      localStorage.setItem(CHATS_KEY, JSON.stringify(cur));
+      return cur;
+    } catch {
+      if (cur.length <= 1) return cur;
+      cur = cur.slice(0, -1);
+    }
+  }
+}
+
 type Msg = {
   id: number;
   role: "user" | "assistant";
@@ -107,6 +138,8 @@ function App() {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const composerBarRef = useRef<HTMLDivElement>(null);
+  const [chatId, setChatId] = useState<string>(() => newChatId());
+  const [chats, setChats] = useState<SavedChat[]>(() => loadChats());
   const accountRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
@@ -177,6 +210,21 @@ function App() {
   useEffect(() => {
     refreshModels();
   }, [page]);
+
+  // Сохраняем текущий чат, когда ответ завершён (во время стриминга не пишем на каждый токен).
+  useEffect(() => {
+    if (busy || messages.length === 0) return;
+    const first = messages.find((m) => m.role === "user");
+    const title =
+      first?.text.trim().slice(0, 60) || first?.files?.[0]?.name || "Чат без названия";
+    setChats((prev) => {
+      const rest = prev.filter((c) => c.id !== chatId);
+      return persistChats([
+        { id: chatId, title, updated: new Date().toISOString(), messages },
+        ...rest,
+      ]);
+    });
+  }, [messages, busy, chatId]);
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -347,6 +395,37 @@ function App() {
     }
   }
 
+  function newChat() {
+    if (busy) return;
+    setMessages([]);
+    setChatId(newChatId());
+    setInput("");
+    setAttachments([]);
+    setAttachNote(null);
+    setPage("chat");
+  }
+
+  function openChat(c: SavedChat) {
+    if (busy) return;
+    const maxId = c.messages.reduce((a, m) => Math.max(a, m.id), 0);
+    nextId.current = Math.max(nextId.current, maxId + 1);
+    setMessages(c.messages);
+    setChatId(c.id);
+    setInput("");
+    setAttachments([]);
+    setAttachNote(null);
+    setPage("chat");
+  }
+
+  function deleteChat(id: string) {
+    if (busy && id === chatId) return;
+    setChats((prev) => persistChats(prev.filter((c) => c.id !== id)));
+    if (id === chatId) {
+      setMessages([]);
+      setChatId(newChatId());
+    }
+  }
+
   function refreshModels() {
     invoke<ModelInfo[]>("list_models")
       .then((list) => setModels(list.filter((m) => m.valid)))
@@ -485,6 +564,42 @@ function App() {
             </button>
           ))}
         </nav>
+        <div className="chat-section">
+          <button className="new-chat" onClick={newChat} disabled={busy}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Новый чат
+          </button>
+          <div className="chat-list-title">Чаты</div>
+          <div className="chat-list">
+            {chats.length === 0 && <div className="chat-note">Сохранённых чатов пока нет</div>}
+            {chats.map((c) => {
+              const active = c.id === chatId && page === "chat";
+              return (
+                <div key={c.id} className={`chat-item ${active ? "active" : ""}`}>
+                  <button
+                    className="chat-open"
+                    title={c.title}
+                    disabled={busy && c.id !== chatId}
+                    onClick={() => openChat(c)}
+                  >
+                    {c.title}
+                  </button>
+                  <button
+                    className="chat-del"
+                    aria-label="Удалить чат"
+                    title="Удалить чат"
+                    disabled={busy && c.id === chatId}
+                    onClick={() => deleteChat(c.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
         <div className="account" ref={accountRef}>
           {menuOpen && (
             <div className="menu" role="menu">

@@ -344,3 +344,22 @@ input:disabled, textarea:disabled { opacity: .5; }
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .chart .dot { fill: var(--accent-2); }
 .chart-empty { color: var(--muted); font-size: 13px; padding: 48px 0; text-align: center; }
+
+/* Sidebar: new chat and saved chats */
+.chat-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.new-chat { display: flex; align-items: center; gap: 8px; background: var(--raise); border: 1px solid var(--line); color: var(--text); padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 14px; transition: border-color .2s ease, transform .15s ease; }
+.new-chat:hover:not(:disabled) { border-color: #4a4552; transform: translateY(-1px); }
+.new-chat:disabled { opacity: .4; cursor: default; }
+.chat-list-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 12px 10px 4px; }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.chat-note { color: var(--muted); font-size: 12px; padding: 6px 10px; }
+.chat-item { display: flex; align-items: center; border-radius: 8px; transition: background .2s ease; }
+.chat-item:hover { background: var(--raise); }
+.chat-item.active { background: var(--raise); box-shadow: inset 2px 0 0 var(--accent); }
+.chat-open { flex: 1; min-width: 0; background: none; border: 0; color: var(--muted); text-align: left; padding: 7px 10px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.chat-item:hover .chat-open, .chat-item.active .chat-open { color: var(--text); }
+.chat-open:disabled { cursor: default; opacity: .5; }
+.chat-del { background: none; border: 0; color: var(--muted); opacity: 0; padding: 0 9px; cursor: pointer; font-size: 16px; line-height: 1; }
+.chat-item:hover .chat-del, .chat-item.active .chat-del { opacity: 1; }
+.chat-del:hover:not(:disabled) { color: #ff8a7a; }
+.chat-del:disabled { opacity: .3; cursor: default; }
