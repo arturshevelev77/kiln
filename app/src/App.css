@@ -522,3 +522,28 @@ input:disabled, textarea:disabled { opacity: .5; }
 
 /* Assistant author label */
 .msg-name { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-top: 6px; white-space: nowrap; flex-shrink: 0; }
+
+/* Composer footer: the + button is always on the left edge; model and send are pushed right. */
+.composer-foot {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.cf-left {
+  display: flex !important;
+  flex: 1 1 0% !important;
+  justify-content: flex-start !important;
+  justify-self: auto;
+  align-items: center;
+  min-width: 0;
+}
+.cf-right {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  justify-content: flex-end;
+  align-items: center;
+}
