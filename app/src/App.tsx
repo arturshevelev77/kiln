@@ -6,9 +6,11 @@ import "./App.css";
 import { registerVisit, saveStats, type Stats } from "./stats";
 import {
   DEFAULT_SETTINGS,
-  shortModelName,
   type ChatResult,
   type Hardware,
+  type ModelInfo,
+  formatBytes,
+  shortModelName,
   type Paths,
   type Settings,
 } from "./types";
@@ -30,6 +32,7 @@ type Msg = {
   id: number;
   role: "user" | "assistant";
   text: string;
+  files?: { name: string; text: string }[];
   reasoning?: string;
   steps?: string[];
   done: boolean;
@@ -75,6 +78,15 @@ function Brand() {
   );
 }
 
+// Текст сообщения вместе с приложенными файлами: именно это уходит модели.
+function contentOf(m: Msg): string {
+  if (!m.files || m.files.length === 0) return m.text;
+  const parts = m.files.map((f) => `Файл «${f.name}»:\n\`\`\`\n${f.text}\n\`\`\``);
+  return [...parts, m.text].filter(Boolean).join("\n\n");
+}
+
+const MAX_FILE_CHARS = 60000;
+
 function App() {
   const [page, setPage] = useState<Page>("chat");
   const [hw, setHw] = useState<Hardware | null>(null);
@@ -88,6 +100,13 @@ function App() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [live, setLive] = useState<{ tokens: number; tps: number } | null>(null);
   const [confirmations, setConfirmations] = useState<ConfirmReq[]>([]);
+  const [attachments, setAttachments] = useState<{ name: string; text: string }[]>([]);
+  const [attachNote, setAttachNote] = useState<string | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const composerBarRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
@@ -153,6 +172,21 @@ function App() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
+  }, []);
+
+  useEffect(() => {
+    refreshModels();
+  }, [page]);
+
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      if (composerBarRef.current && !composerBarRef.current.contains(e.target as Node)) {
+        setAttachOpen(false);
+        setModelOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
   // Токены, размышления, завершение и ошибки приходят событиями из Rust (src-tauri/src/llm.rs).
@@ -304,17 +338,69 @@ function App() {
     }
   }
 
+  function refreshModels() {
+    invoke<ModelInfo[]>("list_models")
+      .then((list) => setModels(list.filter((m) => m.valid)))
+      .catch(() => setModels([]));
+  }
+
+  async function selectModel(path: string) {
+    setModelOpen(false);
+    if (path === settings.active_model) return;
+    try {
+      const saved = await invoke<Settings>("save_settings", {
+        settings: { ...settings, active_model: path },
+      });
+      handleSettingsSaved(saved);
+    } catch (err) {
+      setAttachNote(`Не удалось выбрать модель: ${String(err)}`);
+    }
+  }
+
+  async function addFiles(list: FileList | null) {
+    if (!list) return;
+    const added: { name: string; text: string }[] = [];
+    const skipped: string[] = [];
+    for (const f of Array.from(list)) {
+      if (f.size > 2_000_000) {
+        skipped.push(`${f.name} (больше 2 МБ)`);
+        continue;
+      }
+      const text = await f.text();
+      if (text.includes("\u0000")) {
+        skipped.push(`${f.name} (не текст)`);
+        continue;
+      }
+      added.push({
+        name: f.name,
+        text: text.length > MAX_FILE_CHARS ? `${text.slice(0, MAX_FILE_CHARS)}\n…(обрезано)` : text,
+      });
+    }
+    if (added.length) setAttachments((prev) => [...prev, ...added]);
+    setAttachNote(skipped.length ? `Пропущено: ${skipped.join(", ")}` : null);
+    setAttachOpen(false);
+  }
+
   async function send() {
     const text = input.trim();
-    if (!text || busy) return;
+    const files = attachments;
+    if ((!text && files.length === 0) || busy) return;
     setInput("");
+    setAttachments([]);
+    setAttachNote(null);
     setBusy(true);
-    const userMsg: Msg = { id: nextId.current++, role: "user", text, done: true };
+    const userMsg: Msg = {
+      id: nextId.current++,
+      role: "user",
+      text,
+      files: files.length ? files : undefined,
+      done: true,
+    };
     const botId = nextId.current++;
     setMessages((m) => [...m, userMsg, { id: botId, role: "assistant", text: "", done: false }]);
     updateStats((prev) => ({ messagesSent: prev.messagesSent + 1 }));
 
-    const history = [...messages, userMsg].map((m) => ({ role: m.role, content: m.text }));
+    const history = [...messages, userMsg].map((m) => ({ role: m.role, content: contentOf(m) }));
     await runAssistant(history, botId);
   }
 
@@ -334,7 +420,7 @@ function App() {
     const botId = nextId.current++;
     setBusy(true);
     setMessages([...kept, { id: botId, role: "assistant", text: "", done: false }]);
-    const history = kept.map((m) => ({ role: m.role, content: m.text }));
+    const history = kept.map((m) => ({ role: m.role, content: contentOf(m) }));
     await runAssistant(history, botId);
   }
 
@@ -524,7 +610,20 @@ function App() {
                       )}
                     </>
                   )}
-                  {m.role === "user" && <div className="bubble user">{m.text}</div>}
+                  {m.role === "user" && (
+                    <>
+                      {m.files && m.files.length > 0 && (
+                        <div className="att-chips">
+                          {m.files.map((f, i) => (
+                            <span key={i} className="chip">
+                              {f.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {m.text && <div className="bubble user">{m.text}</div>}
+                    </>
+                  )}
                 </div>
               ))}
             </div>
@@ -568,6 +667,24 @@ function App() {
                 <span className="muted">Готово к генерации</span>
               )}
             </div>
+            {(attachments.length > 0 || attachNote) && (
+              <div className="att-bar">
+                {attachments.map((f, i) => (
+                  <span key={i} className="chip att-chip">
+                    {f.name}
+                    <button
+                      type="button"
+                      className="att-x"
+                      aria-label={`Убрать ${f.name}`}
+                      onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {attachNote && <span className="muted small">{attachNote}</span>}
+              </div>
+            )}
             <form
               className="composer"
               onSubmit={(e) => {
@@ -592,11 +709,104 @@ function App() {
                   ■
                 </button>
               ) : (
-                <button type="submit" disabled={!input.trim()} className="send">
+                <button
+                  type="submit"
+                  disabled={!input.trim() && attachments.length === 0}
+                  className="send"
+                >
                   ↑
                 </button>
               )}
             </form>
+            <div className="composer-bar" ref={composerBarRef}>
+              <div className="cb-left">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Добавить"
+                  title="Добавить"
+                  aria-expanded={attachOpen}
+                  onClick={() => {
+                    setModelOpen(false);
+                    setAttachOpen((v) => !v);
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+                {attachOpen && (
+                  <div className="pop up" role="menu">
+                    <button
+                      type="button"
+                      className="menu-item"
+                      role="menuitem"
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      Прикрепить файл
+                    </button>
+                    <div className="pop-hint">Текстовые файлы: .txt, .md, код, .csv, .json</div>
+                  </div>
+                )}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    addFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+              <div className="cb-right">
+                <button
+                  type="button"
+                  className="model-pick"
+                  aria-expanded={modelOpen}
+                  onClick={() => {
+                    setAttachOpen(false);
+                    if (!modelOpen) refreshModels();
+                    setModelOpen((v) => !v);
+                  }}
+                >
+                  {settings.active_model ? shortModelName(settings.active_model) : "Выбрать модель"}
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                {modelOpen && (
+                  <div className="pop up right" role="menu">
+                    {models.length === 0 && <div className="pop-hint">Скачанных моделей пока нет</div>}
+                    {models.map((m) => (
+                      <button
+                        key={m.path}
+                        type="button"
+                        className={`menu-item model-opt ${m.path === settings.active_model ? "on" : ""}`}
+                        role="menuitemradio"
+                        aria-checked={m.path === settings.active_model}
+                        onClick={() => selectModel(m.path)}
+                      >
+                        <span>{shortModelName(m.path)}</span>
+                        <span className="muted small">{formatBytes(m.size_bytes)}</span>
+                      </button>
+                    ))}
+                    <div className="pop-sep" />
+                    <button
+                      type="button"
+                      className="menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setModelOpen(false);
+                        setPage("models");
+                      }}
+                    >
+                      Управление моделями…
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </section>
         )}
 

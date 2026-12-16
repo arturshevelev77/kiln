@@ -312,3 +312,23 @@ input:disabled, textarea:disabled { opacity: .5; }
 .menu-item:hover { background: var(--line); }
 .menu-item kbd { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); }
 @keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Composer toolbar: attach, model picker, attachments */
+.att-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 760px; margin: 0 auto 8px; padding: 0 24px; }
+.att-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-bottom: 4px; max-width: 80%; }
+.att-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.att-x { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 0 0 2px; font-size: 14px; line-height: 1; }
+.att-x:hover { color: var(--text); }
+.composer-bar { display: flex; justify-content: space-between; align-items: center; max-width: 760px; margin: 6px auto 14px; padding: 0 24px; position: relative; }
+.cb-left, .cb-right { position: relative; display: flex; align-items: center; gap: 6px; }
+.composer-bar .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; }
+.model-pick { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--muted); font-size: 13px; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
+.model-pick:hover { color: var(--text); background: var(--raise); }
+.pop { position: absolute; left: 0; min-width: 240px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.45); z-index: 20; }
+.pop.up { bottom: calc(100% + 8px); }
+.pop.right { right: 0; left: auto; }
+.pop-hint { color: var(--muted); font-size: 12px; padding: 6px 10px; line-height: 1.4; }
+.pop-sep { height: 1px; background: var(--line); margin: 6px 4px; }
+.model-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.model-opt.on { color: var(--text); }
+.model-opt.on > span:first-child::before { content: "✓ "; color: var(--accent); }
