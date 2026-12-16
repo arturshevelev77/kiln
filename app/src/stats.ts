@@ -8,17 +8,32 @@ export type Stats = {
   repliesGenerated: number;
   charsGenerated: number;
   secondsGenerating: number;
+  tokensGenerated: number;
+  lastTokensPerSecond: number;
+  lastModel: string;
 };
 
 const empty = (): Stats => {
   const now = new Date().toISOString();
-  return { visits: 0, firstSeen: now, lastSeen: now, messagesSent: 0, repliesGenerated: 0, charsGenerated: 0, secondsGenerating: 0 };
+  return {
+    visits: 0,
+    firstSeen: now,
+    lastSeen: now,
+    messagesSent: 0,
+    repliesGenerated: 0,
+    charsGenerated: 0,
+    secondsGenerating: 0,
+    tokensGenerated: 0,
+    lastTokensPerSecond: 0,
+    lastModel: "",
+  };
 };
 
 export function loadStats(): Stats {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...empty(), ...JSON.parse(raw) } : empty();
+    const parsed = raw ? JSON.parse(raw) : {};
+    return { ...empty(), ...parsed };
   } catch {
     return empty();
   }

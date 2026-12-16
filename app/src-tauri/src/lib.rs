@@ -1,9 +1,15 @@
+pub mod autotune;
+pub mod gguf;
 pub mod llm;
+pub mod models;
+pub mod settings;
+pub mod sha256;
+pub mod tools;
 
 use serde::Serialize;
 use std::process::Command;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Debug)]
 pub struct Hardware {
     pub cpu_model: String,
     pub cpu_threads: usize,
@@ -54,8 +60,7 @@ fn nvidia_gpu() -> (Option<String>, Option<u64>) {
     }
 }
 
-#[tauri::command]
-fn detect_hardware() -> Hardware {
+pub fn detect_hardware_data() -> Hardware {
     let (gpu_name, gpu_vram_mb) = nvidia_gpu();
     Hardware {
         cpu_model: cpu_model(),
@@ -66,23 +71,46 @@ fn detect_hardware() -> Hardware {
     }
 }
 
+#[tauri::command]
+fn detect_hardware() -> Hardware {
+    detect_hardware_data()
+}
+
 pub fn run() {
-    // На Linux с NVIDIA + Wayland WebKitGTK часто рисует пустое белое окно из-за DMA-BUF рендера.
-    // Отключаем его, если пользователь не задал переменную сам. Должно быть выставлено до старта webview.
+    // На Linux с NVIDIA + Wayland WebKitGTK часто рисует пустое белое окно:
+    // DMA-BUF рендерер и аппаратная композиция конфликтуют с проприетарным драйвером.
+    // Отключаем оба, если пользователь не задал переменные сам. Должно быть выставлено до старта webview.
     #[cfg(target_os = "linux")]
     {
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }
+        if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
     }
 
     let app = tauri::Builder::default()
         .manage(llm::LlmState::default())
+        .manage(models::DownloadState::default())
         .invoke_handler(tauri::generate_handler![
             detect_hardware,
+            settings::get_settings,
+            settings::save_settings,
+            models::get_paths,
+            models::list_models,
+            models::delete_model,
+            models::verify_model,
+            models::start_download,
+            models::pause_download,
+            models::cancel_download,
+            llm::autotune_preview,
+            llm::quant_advice,
             llm::start_model,
             llm::stop_model,
+            llm::server_status,
             llm::stop_generation,
+            llm::confirm_tool,
             llm::chat_stream
         ])
         .build(tauri::generate_context!())
