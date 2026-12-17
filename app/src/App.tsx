@@ -145,7 +145,7 @@ function Brand({ busy }: { busy: boolean }) {
   return (
     <div className="brand">
       <Ember active={busy}>
-        <img src="/logo.svg" alt="" className="avatar ember-core" />
+        <img src="/logo-mark.svg" alt="" className="avatar ember-core" />
       </Ember>
       <span className="wordmark">Kiln</span>
     </div>
@@ -941,7 +941,7 @@ function App() {
             <div className="thread" ref={scroller}>
               {messages.length === 0 && (
                 <div className="empty fade-in">
-                  <img src="/logo.svg" alt="" className="hero-avatar" />
+                  <img src="/logo-mark.svg" alt="" className="hero-avatar" />
                   <h1>С чего начнём?</h1>
                   <p>Модель работает на твоём ПК. Ничего не уходит в облако.</p>
                 </div>
@@ -952,7 +952,7 @@ function App() {
                     <>
                       <div className="who">
                         <Ember active={!m.done}>
-                          <img src="/logo.svg" alt="" className="mini ember-core" />
+                          <img src="/logo-mark.svg" alt="" className="mini ember-core" />
                         </Ember>
                         <span className="msg-name">{shortModelName(m.meta?.model || settings.active_model) || "Модель"}</span>
                         {(m.reasoning || (m.steps && m.steps.length > 0)) && (
