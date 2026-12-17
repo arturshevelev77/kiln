@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import ReactMarkdown from "react-markdown";
 import {
   isPermissionGranted,
@@ -27,6 +28,7 @@ import StatsPage from "./pages/StatsPage";
 import ToolsPage from "./pages/ToolsPage";
 import PluginsPage from "./pages/PluginsPage";
 import CatalogModal from "./components/CatalogModal";
+import Titlebar, { type MenuGroup } from "./components/Titlebar";
 import { loadEnabled, loadStore, toggleItem, type CatalogKind, type CmdItem } from "./catalog";
 import Icon, { type IconName } from "./components/Icons";
 
@@ -85,6 +87,11 @@ type Msg = {
 };
 
 type Page = "chat" | "models" | "tools" | "plugins" | "stats" | "settings";
+type Mode = "chat" | "coding";
+
+const CODING_INSTRUCTION =
+  "Режим «Кодинг»: отвечай как опытный разработчик. Код давай полными блоками с указанием языка и пути к файлу, "
+  + "объясняй кратко, где уместно предлагай тесты. Не выдумывай API библиотек: если не уверен в версии или сигнатуре, так и скажи.";
 
 const PAGES: { id: Page; label: string; icon: IconName }[] = [
   { id: "chat", label: "Чат", icon: "chat" },
@@ -155,7 +162,10 @@ function contentOf(m: Msg): string {
 const MAX_FILE_CHARS = 60000;
 
 function App() {
-  const [page, setPage] = useState<Page>("chat");
+  const [hist, setHist] = useState<{ stack: Page[]; idx: number }>({ stack: ["chat"], idx: 0 });
+  const page = hist.stack[hist.idx];
+  const canBack = hist.idx > 0;
+  const canForward = hist.idx < hist.stack.length - 1;
   const [hw, setHw] = useState<Hardware | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [paths, setPaths] = useState<Paths | null>(null);
@@ -183,6 +193,23 @@ function App() {
   const [sub, setSub] = useState<"skills" | "plugins" | null>(null);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [activeSkills, setActiveSkills] = useState<CmdItem[]>([]);
+  const [mode, setMode] = useState<Mode>(() =>
+    localStorage.getItem("kiln:mode") === "coding" ? "coding" : "chat",
+  );
+  function navigate(p: Page) {
+    setHist((h) => {
+      if (h.stack[h.idx] === p) return h;
+      const stack = [...h.stack.slice(0, h.idx + 1), p];
+      return { stack, idx: stack.length - 1 };
+    });
+    setMenuOpen(false);
+  }
+  function goBack() {
+    setHist((h) => (h.idx > 0 ? { ...h, idx: h.idx - 1 } : h));
+  }
+  function goForward() {
+    setHist((h) => (h.idx < h.stack.length - 1 ? { ...h, idx: h.idx + 1 } : h));
+  }
   const chatIdRef = useRef(chatId);
   chatIdRef.current = chatId;
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(
@@ -192,6 +219,25 @@ function App() {
   const nextId = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
   const acc = useRef<Record<string, { text: string; tokens: number; started: number }>>({});
+
+  useEffect(() => {
+    localStorage.setItem("kiln:mode", mode);
+  }, [mode]);
+
+  useEffect(() => {
+    const onNav = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goBack();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goForward();
+      }
+    };
+    document.addEventListener("keydown", onNav);
+    return () => document.removeEventListener("keydown", onNav);
+  }, []);
 
   useEffect(() => {
     invoke<Hardware>("detect_hardware").then(setHw).catch(() => setHw(null));
@@ -251,7 +297,7 @@ function App() {
       }
       if (e.ctrlKey && e.key === ",") {
         e.preventDefault();
-        setPage("settings");
+        navigate("settings");
         setMenuOpen(false);
       }
     }
@@ -420,7 +466,11 @@ function App() {
     acc.current[key] = { text: "", tokens: 0, started: 0 };
     setLive({ tokens: 0, tps: 0 });
     try {
-      const systemContent = [(settings.system_prompt || DEFAULT_SETTINGS.system_prompt).trim(), extra]
+      const systemContent = [
+        (settings.system_prompt || DEFAULT_SETTINGS.system_prompt).trim(),
+        mode === "coding" ? CODING_INSTRUCTION : "",
+        extra,
+      ]
         .filter(Boolean)
         .join("\n\n");
       // Первый запрос грузит модель (десятки секунд); повторные вызовы сразу возвращаются.
@@ -493,7 +543,7 @@ function App() {
     setInput("");
     setAttachments([]);
     setAttachNote(null);
-    setPage("chat");
+    navigate("chat");
   }
 
   function openChat(c: SavedChat) {
@@ -506,7 +556,7 @@ function App() {
     setInput("");
     setAttachments([]);
     setAttachNote(null);
-    setPage("chat");
+    navigate("chat");
   }
 
   function deleteChat(id: string) {
@@ -731,8 +781,68 @@ function App() {
   const mcpOn = mcpAll.filter((x) => x.enabled).length;
   const skillsOn = activeSkills.filter((x) => x.kind === "skill").length;
 
+  const modeSwitch = (m: Mode) => {
+    setMode(m);
+    navigate("chat");
+  };
+  const menus: MenuGroup[] = [
+    {
+      label: "Файл",
+      items: [
+        { label: "Новый чат", run: newChat, disabled: busy },
+        { label: "Настройки", kbd: "Ctrl+,", run: () => navigate("settings") },
+        { sep: true },
+        { label: "Закрыть окно", run: () => void getCurrentWindow().close() },
+      ],
+    },
+    {
+      label: "Правка",
+      items: [
+        { label: "Копировать", kbd: "Ctrl+C", run: () => document.execCommand("copy") },
+        { label: "Выделить всё", kbd: "Ctrl+A", run: () => document.execCommand("selectAll") },
+      ],
+    },
+    {
+      label: "Вид",
+      items: [
+        { label: "Показать меню чатов", kbd: "Ctrl+B", checked: sidebarOpen, run: () => setSidebarOpen((v) => !v) },
+        { sep: true },
+        { label: "Режим «Чат»", checked: mode === "chat", run: () => modeSwitch("chat") },
+        { label: "Режим «Кодинг»", checked: mode === "coding", run: () => modeSwitch("coding") },
+      ],
+    },
+    {
+      label: "Переход",
+      items: [
+        { label: "Назад", kbd: "Alt+←", disabled: !canBack, run: goBack },
+        { label: "Вперёд", kbd: "Alt+→", disabled: !canForward, run: goForward },
+        { sep: true },
+        { label: "Чат", run: () => navigate("chat") },
+        { label: "Модели", run: () => navigate("models") },
+        { label: "Инструменты", run: () => navigate("tools") },
+        { label: "Плагины", run: () => navigate("plugins") },
+        { label: "Статистика", run: () => navigate("stats") },
+      ],
+    },
+    {
+      label: "Справка",
+      items: [
+        { label: "О программе", run: () => navigate("settings") },
+      ],
+    },
+  ];
+
   return (
     <div className="shell">
+      <Titlebar
+        menus={menus}
+        canBack={canBack}
+        canForward={canForward}
+        onBack={goBack}
+        onForward={goForward}
+        mode={mode}
+        onMode={modeSwitch}
+      />
       <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
         <Brand busy={busy} />
         <nav className="nav">
@@ -740,7 +850,7 @@ function App() {
             <button
               key={p.id}
               className={`nav-item ${page === p.id ? "active" : ""}`}
-              onClick={() => setPage(p.id)}
+              onClick={() => navigate(p.id)}
             >
               <Icon name={p.icon} />
               {p.label}
@@ -789,7 +899,7 @@ function App() {
                 className="menu-item"
                 role="menuitem"
                 onClick={() => {
-                  setPage("settings");
+                  navigate("settings");
                   setMenuOpen(false);
                 }}
               >
@@ -1198,7 +1308,7 @@ function App() {
                               role="menuitem"
                               onClick={() => {
                                 setAttachOpen(false);
-                                setPage("plugins");
+                                navigate("plugins");
                               }}
                             >
                               <Icon name="plug" />
@@ -1283,7 +1393,7 @@ function App() {
                         role="menuitem"
                         onClick={() => {
                           setModelOpen(false);
-                          setPage("models");
+                          navigate("models");
                         }}
                       >
                         Управление моделями…
