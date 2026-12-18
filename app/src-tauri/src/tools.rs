@@ -53,6 +53,22 @@ pub fn definitions(s: &Settings) -> Vec<Value> {
             }
         }));
     }
+    if s.web_search_enabled {
+        defs.push(json!({
+            "type": "function",
+            "function": {
+                "name": "weather",
+                "description": "Текущая погода и прогноз на 5 дней для города. Используй для вопросов о погоде.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "city": { "type": "string", "description": "Название города, например Токио или Berlin" }
+                    },
+                    "required": ["city"]
+                }
+            }
+        }));
+    }
     if s.shell_enabled {
         defs.push(json!({
             "type": "function",
@@ -111,6 +127,11 @@ pub async fn execute(
             let query = required_str(&args, "query")?;
             web_search(&query).await
         }
+        "weather" if settings.web_search_enabled => {
+            let city = required_str(&args, "city")?;
+            weather(&city).await
+        }
+        "weather" => Err("погода отключена: нужен веб-доступ в настройках".into()),
         "web_fetch" if settings.web_fetch_enabled => {
             let url = required_str(&args, "url")?;
             web_fetch(&url).await
@@ -525,6 +546,91 @@ async fn web_fetch(url: &str) -> Result<String, String> {
 }
 
 /// Разбирает команду на слова с поддержкой кавычек и запретом shell-метасимволов.
+/// Код погоды WMO (как в Open-Meteo) → краткое описание по-русски.
+fn wmo_text(code: i64) -> &'static str {
+    match code {
+        0 => "ясно",
+        1 => "в основном ясно",
+        2 => "переменная облачность",
+        3 => "пасмурно",
+        45 | 48 => "туман",
+        51..=57 => "морось",
+        61..=67 => "дождь",
+        71..=77 => "снег",
+        80..=82 => "ливень",
+        85 | 86 => "снегопад",
+        95..=99 => "гроза",
+        _ => "без данных",
+    }
+}
+
+/// Погода через Open-Meteo: геокодинг по названию города и прогноз на 5 дней. Ключ не нужен.
+async fn weather(city: &str) -> Result<String, String> {
+    let client = http_client();
+    let geo_url = format!(
+        "https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&format=json&name={}",
+        percent_encode(city)
+    );
+    let geo: Value = client
+        .get(&geo_url)
+        .send()
+        .await
+        .map_err(|e| format!("геокодинг недоступен: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("геокодинг: неверный ответ: {e}"))?;
+    let place = geo["results"]
+        .get(0)
+        .ok_or_else(|| format!("город «{city}» не найден"))?;
+    let lat = place["latitude"].as_f64().ok_or("у города нет координат")?;
+    let lon = place["longitude"].as_f64().ok_or("у города нет координат")?;
+    let name = place["name"].as_str().unwrap_or(city);
+    let country = place["country"].as_str().unwrap_or("");
+
+    let fc_url = format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}\
+         &current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation\
+         &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max\
+         &timezone=auto&forecast_days=5"
+    );
+    let fc: Value = client
+        .get(&fc_url)
+        .send()
+        .await
+        .map_err(|e| format!("прогноз недоступен: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("прогноз: неверный ответ: {e}"))?;
+
+    let cur = &fc["current"];
+    let mut out = format!(
+        "Погода в {name}{}: сейчас {:.0} °C (ощущается как {:.0} °C), {}, ветер {:.0} км/ч, осадки {:.1} мм.\n\nПрогноз:\n",
+        if country.is_empty() { String::new() } else { format!(", {country}") },
+        cur["temperature_2m"].as_f64().unwrap_or(f64::NAN),
+        cur["apparent_temperature"].as_f64().unwrap_or(f64::NAN),
+        wmo_text(cur["weather_code"].as_i64().unwrap_or(-1)),
+        cur["wind_speed_10m"].as_f64().unwrap_or(f64::NAN),
+        cur["precipitation"].as_f64().unwrap_or(0.0),
+    );
+    let daily = &fc["daily"];
+    let dates = daily["time"].as_array().cloned().unwrap_or_default();
+    for (i, date) in dates.iter().enumerate() {
+        let code = daily["weather_code"][i].as_i64().unwrap_or(-1);
+        let tmin = daily["temperature_2m_min"][i].as_f64().unwrap_or(f64::NAN);
+        let tmax = daily["temperature_2m_max"][i].as_f64().unwrap_or(f64::NAN);
+        let rain = daily["precipitation_probability_max"][i].as_f64().unwrap_or(0.0);
+        out.push_str(&format!(
+            "- {}: {}, {:.0}…{:.0} °C, вероятность осадков {:.0}%\n",
+            date.as_str().unwrap_or("?"),
+            wmo_text(code),
+            tmin,
+            tmax,
+            rain
+        ));
+    }
+    Ok(out.trim_end().to_string())
+}
+
 pub(crate) fn split_command(command: &str) -> Result<Vec<String>, String> {
     if command
         .chars()
@@ -642,5 +748,19 @@ mod tests {
         assert!(required_str(&args, "url").is_err());
         assert!(parse_args("not json").is_err());
         assert!(parse_args("[]").is_err());
+    }
+}
+
+#[cfg(test)]
+mod weather_tests {
+    use super::wmo_text;
+
+    #[test]
+    fn wmo_codes_map_to_russian_text() {
+        assert_eq!(wmo_text(0), "ясно");
+        assert_eq!(wmo_text(61), "дождь");
+        assert_eq!(wmo_text(75), "снег");
+        assert_eq!(wmo_text(95), "гроза");
+        assert_eq!(wmo_text(999), "без данных");
     }
 }
