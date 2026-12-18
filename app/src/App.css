@@ -556,14 +556,12 @@ input:disabled, textarea:disabled { opacity: .5; }
 .about-list code { color: var(--text); font-size: 12.5px; word-break: break-all; }
 
 /* ---- Окно без системной рамки: полоса заголовка, скругление, выделение текста ---- */
-html, body { background: transparent; }
 body { user-select: none; -webkit-user-select: none; }
 .main, .md, textarea, input, pre, code { user-select: text; -webkit-user-select: text; }
 .shell {
   position: relative; display: flex; box-sizing: border-box; height: 100vh;
-  padding-top: 32px; background: var(--bg); border-radius: 12px; overflow: hidden;
+  padding-top: 32px; background: var(--bg); overflow: hidden;
 }
-html.is-max .shell { border-radius: 0; }
 .sidebar-toggle { top: 42px; }
 .titlebar {
   position: absolute; top: 0; left: 0; right: 0; height: 32px; z-index: 50;
