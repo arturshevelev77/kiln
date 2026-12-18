@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import ReactMarkdown from "react-markdown";
+import CodeBlock from "./components/CodeBlock";
 import {
   isPermissionGranted,
   requestPermission,
@@ -944,7 +945,7 @@ function App() {
                           <ThinkingDots />
                         ) : (
                           <div className="md">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock }}>{m.text}</ReactMarkdown>
                           </div>
                         )}
                         {!m.done && m.text && <span className="caret" />}

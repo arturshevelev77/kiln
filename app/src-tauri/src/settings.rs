@@ -64,10 +64,10 @@ impl Default for Settings {
             temperature: default_temperature(),
             system_prompt: default_system_prompt(),
             theme: default_theme(),
-            tools_enabled: false,
+            tools_enabled: true,
             web_search_enabled: true,
             web_fetch_enabled: true,
-            shell_enabled: false,
+            shell_enabled: true,
             shell_allowlist: vec![
                 "ls".into(),
                 "pwd".into(),
