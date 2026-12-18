@@ -138,6 +138,15 @@ pub fn run() {
             llm::confirm_tool,
             llm::chat_stream
         ])
+        .on_window_event(|window, event| {
+            // Закрытие окна выгружает модель: llama-server, который запустил Kiln, останавливается.
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                use tauri::Manager;
+                if let Some(state) = window.app_handle().try_state::<llm::LlmState>() {
+                    llm::stop_child(&state);
+                }
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building Kiln");
 
