@@ -173,7 +173,6 @@ function App() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [live, setLive] = useState<{ tokens: number; tps: number } | null>(null);
   const [confirmations, setConfirmations] = useState<ConfirmReq[]>([]);
@@ -202,7 +201,6 @@ function App() {
       const stack = [...h.stack.slice(0, h.idx + 1), p];
       return { stack, idx: stack.length - 1 };
     });
-    setMenuOpen(false);
   }
   function goBack() {
     setHist((h) => (h.idx > 0 ? { ...h, idx: h.idx - 1 } : h));
@@ -215,7 +213,6 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(
     () => localStorage.getItem("kiln:sidebar") !== "closed",
   );
-  const accountRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
   const scroller = useRef<HTMLDivElement>(null);
   const acc = useRef<Record<string, { text: string; tokens: number; started: number }>>({});
@@ -282,11 +279,7 @@ function App() {
   }
 
   useEffect(() => {
-    function onDown(e: MouseEvent) {
-      if (accountRef.current && !accountRef.current.contains(e.target as Node)) setMenuOpen(false);
-    }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
       if (e.ctrlKey && e.key.toLowerCase() === "u") {
         e.preventDefault();
         fileRef.current?.click();
@@ -298,13 +291,10 @@ function App() {
       if (e.ctrlKey && e.key === ",") {
         e.preventDefault();
         navigate("settings");
-        setMenuOpen(false);
       }
     }
-    document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
   }, []);
@@ -891,36 +881,14 @@ function App() {
             })}
           </div>
         </div>
-        <div className="account" ref={accountRef}>
-          {menuOpen && (
-            <div className="menu" role="menu">
-              <div className="menu-head">Локальный профиль</div>
-              <button
-                className="menu-item"
-                role="menuitem"
-                onClick={() => {
-                  navigate("settings");
-                  setMenuOpen(false);
-                }}
-              >
-                <Icon name="settings" size={18} />
-                <span>Настройки</span>
-                <kbd>Ctrl+,</kbd>
-              </button>
-            </div>
-          )}
+        <div className="sidebar-foot">
           <button
-            className={`account-btn ${page === "settings" || menuOpen ? "active" : ""}`}
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
+            type="button"
+            className={`nav-item ${page === "settings" ? "active" : ""}`}
+            onClick={() => navigate("settings")}
           >
-            <span className="account-avatar">K</span>
-            <span className="account-text">
-              <span className="account-name">Локально</span>
-              <span className="account-sub">{stats.visits} заход.</span>
-            </span>
-            <Icon name="chevronUp" size={14} className="account-chev" />
+            <Icon name="settings" size={16} className="icon" />
+            <span>Настройки</span>
           </button>
         </div>
       </aside>
@@ -937,7 +905,7 @@ function App() {
 
       <main className="main">
         {page === "chat" && (
-          <section className={`chat ${messages.length === 0 ? "is-empty" : ""}`}>
+          <section key={mode} className={`chat ${messages.length === 0 ? "is-empty" : ""}`}>
             <div className="thread" ref={scroller}>
               {messages.length === 0 && (
                 <div className="empty fade-in">
