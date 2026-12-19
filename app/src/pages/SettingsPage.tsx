@@ -1,4 +1,5 @@
 import { useState as useNotifyState } from "react";
+import { ACCENT_PRESETS, getAccentHue, setAccentHue } from "../theme";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
@@ -23,6 +24,7 @@ function parseOptionalInt(raw: string): number | null {
 }
 
 export default function SettingsPage({ settings, paths, onSaved }: Props) {
+  const [accent, setAccent] = useState(getAccentHue());
   const [draft, setDraft] = useState<Settings>(settings);
   const [preview, setPreview] = useState<AutotunePreview | null>(null);
   const [previewErr, setPreviewErr] = useState("");
@@ -269,6 +271,25 @@ export default function SettingsPage({ settings, paths, onSaved }: Props) {
               <option value="system">Как в системе</option>
             </select>
           </label>
+          <div className="field accent-field">
+            <span>Цвет акцента</span>
+            <div className="swatches">
+              {ACCENT_PRESETS.map((p) => (
+                <button
+                  key={p.h}
+                  type="button"
+                  className={`swatch ${accent === p.h ? "on" : ""}`}
+                  title={p.name}
+                  aria-label={p.name}
+                  style={{ background: `hsl(${p.h} 60% 60%)` }}
+                  onClick={() => {
+                    setAccentHue(p.h);
+                    setAccent(p.h);
+                  }}
+                />
+              ))}
+            </div>
+          </div>
           <label className="toggle">
             <input
               type="checkbox"

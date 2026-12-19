@@ -644,3 +644,90 @@ body { user-select: none; -webkit-user-select: none; }
 
 .import-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; flex-wrap: wrap; }
 .import-row .modal-search { flex: 1; min-width: 220px; }
+
+/* ---- Material You: палитра от одного оттенка (--seed-h), формы и движение ---- */
+:root {
+  --seed-h: 215;
+  --bg: hsl(var(--seed-h) 10% 7%);
+  --panel: hsl(var(--seed-h) 9% 10%);
+  --raise: hsl(var(--seed-h) 8% 15%);
+  --line: hsl(var(--seed-h) 8% 22%);
+  --border: hsl(var(--seed-h) 8% 22%);
+  --text: hsl(var(--seed-h) 8% 88%);
+  --text-h: hsl(var(--seed-h) 10% 96%);
+  --muted: hsl(var(--seed-h) 7% 62%);
+  --accent: hsl(var(--seed-h) 60% 74%);
+  --accent-2: hsl(var(--seed-h) 60% 74%);
+  --accent-bg: hsl(var(--seed-h) 55% 74% / 0.14);
+  --on-accent: hsl(var(--seed-h) 45% 14%);
+  --focus: hsl(var(--seed-h) 60% 74% / 0.45);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --md-ease: cubic-bezier(0.2, 0, 0, 1);
+  --md-ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-r-m: 16px;
+  --md-r-l: 28px;
+}
+:root[data-theme="light"] {
+  --bg: hsl(var(--seed-h) 18% 97%);
+  --panel: hsl(var(--seed-h) 16% 99%);
+  --raise: hsl(var(--seed-h) 14% 93%);
+  --line: hsl(var(--seed-h) 10% 85%);
+  --border: hsl(var(--seed-h) 10% 85%);
+  --text: hsl(var(--seed-h) 10% 22%);
+  --text-h: hsl(var(--seed-h) 12% 12%);
+  --muted: hsl(var(--seed-h) 8% 42%);
+  --accent: hsl(var(--seed-h) 55% 36%);
+  --accent-2: hsl(var(--seed-h) 55% 36%);
+  --accent-bg: hsl(var(--seed-h) 55% 36% / 0.12);
+  --on-accent: #ffffff;
+  --focus: hsl(var(--seed-h) 55% 36% / 0.4);
+  --shadow: 0 8px 24px rgba(30, 40, 50, 0.12);
+}
+
+/* Формы: pill-кнопки, круглая отправка, скругления карточек и композера */
+.btn, .send, .icon-btn, .nav-item, .tb-btn, .mode-pill button, .codeblock-actions button {
+  transition: transform 0.2s var(--md-ease), background-color 0.2s var(--md-ease),
+    color 0.2s var(--md-ease), box-shadow 0.2s var(--md-ease), opacity 0.2s var(--md-ease);
+}
+.btn { border-radius: 999px; padding-inline: 16px; }
+.send { border-radius: 50%; }
+.nav-item { border-radius: 999px; }
+.nav-item.active { background: var(--accent-bg); box-shadow: none; color: var(--text-h); }
+.composer, .modal { border-radius: var(--md-r-l); }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+.codeblock, .tb-dropdown { border-radius: var(--md-r-m); }
+.bubble.user { border-radius: 20px 20px 6px 20px; }
+
+/* Состояния кнопок: слой-наложение при наведении и нажатии, лёгкое уменьшение при нажатии */
+.btn, .send { position: relative; overflow: hidden; isolation: isolate; }
+.btn::before, .send::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: currentColor; opacity: 0; transition: opacity 0.2s var(--md-ease);
+}
+.btn:hover:not(:disabled)::before, .send:hover:not(:disabled)::before { opacity: 0.08; }
+.btn:active:not(:disabled)::before, .send:active:not(:disabled)::before { opacity: 0.16; }
+.btn:active:not(:disabled), .send:active:not(:disabled), .nav-item:active,
+.icon-btn:active, .tb-btn:active, .mode-pill button:active {
+  transform: scale(0.94);
+  transition-duration: 0.08s;
+}
+
+/* Появление новых сообщений */
+@keyframes md-enter {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.thread > * { animation: md-enter 0.45s var(--md-ease-out) both; }
+
+/* Выбор акцента в настройках */
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch {
+  width: 28px; height: 28px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 2px solid transparent; transition: transform 0.2s var(--md-ease), border-color 0.2s var(--md-ease);
+}
+.swatch:hover { transform: scale(1.1); }
+.swatch.on { border-color: var(--text-h); transform: scale(1.1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .thread > *, .btn, .send, .nav-item, .swatch { animation: none !important; transition: none !important; }
+}
