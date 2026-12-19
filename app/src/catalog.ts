@@ -189,3 +189,99 @@ export const SKILL_CATALOG: CatalogEntry[] = [
 при первом упоминании добавь перевод в скобках.`,
   },
 ];
+
+// ---- Импорт навыков по ссылке ----
+// Понимает: ссылку на SKILL.md (github.com/.../blob/... или raw) и ссылку на папку с навыками
+// (github.com/.../tree/...), где каждая подпапка содержит SKILL.md.
+const MAX_SKILL_CHARS = 12000; // маленькая модель плохо держит длинные инструкции
+const MAX_DIR_SKILLS = 40;
+
+export function parseSkillMd(text: string, fallbackName: string): CatalogEntry | null {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text.trim() + "\n");
+  if (!m) return null;
+  const fm: Record<string, string> = {};
+  for (const line of m[1].split("\n")) {
+    const kv = /^([a-zA-Z-]+):\s*(.*)$/.exec(line.trim());
+    if (kv) fm[kv[1]] = kv[2].replace(/^["']|["']$/g, "");
+  }
+  const body = m[2].trim();
+  if (!body) return null;
+  return {
+    name: fm.name || fallbackName,
+    description: (fm.description || "Навык по ссылке").slice(0, 300),
+    detail: "",
+    content: body.slice(0, MAX_SKILL_CHARS),
+  };
+}
+
+type GithubSource = { owner: string; repo: string; ref: string; path: string; isDir: boolean };
+
+function parseGithub(input: string): GithubSource | null {
+  let u: URL;
+  try {
+    u = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.hostname !== "github.com") return null;
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (parts.length < 4 || (parts[2] !== "tree" && parts[2] !== "blob")) return null;
+  const [owner, repo, , ref, ...rest] = parts;
+  return { owner, repo, ref, path: rest.join("/"), isDir: parts[2] === "tree" };
+}
+
+async function fetchText(url: string): Promise<string> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.text();
+}
+
+export type ImportResult = { added: number; skipped: number; errors: string[] };
+
+export async function importFromUrl(input: string): Promise<ImportResult> {
+  const result: ImportResult = { added: 0, skipped: 0, errors: [] };
+  const add = (entry: CatalogEntry) => {
+    const before = loadStore().skills.length;
+    const next = addItem("skill", entry);
+    if (next.skills.length > before) result.added++;
+    else result.skipped++;
+  };
+
+  const src = parseGithub(input);
+  if (src && src.isDir) {
+    const apiUrl = `https://api.github.com/repos/${src.owner}/${src.repo}/contents/${src.path}?ref=${src.ref}`;
+    const r = await fetch(apiUrl, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error(`GitHub вернул ${r.status}: проверьте ссылку или подождите (лимит запросов)`);
+    const items: { name: string; type: string }[] = await r.json();
+    const dirs = items.filter((i) => i.type === "dir").slice(0, MAX_DIR_SKILLS);
+    for (const d of dirs) {
+      const rawUrl = `https://raw.githubusercontent.com/${src.owner}/${src.repo}/${src.ref}/${[src.path, d.name, "SKILL.md"]
+        .filter(Boolean)
+        .join("/")}`;
+      try {
+        const entry = parseSkillMd(await fetchText(rawUrl), d.name);
+        if (entry) add({ ...entry, detail: rawUrl });
+        else result.errors.push(`${d.name}: нет SKILL.md`);
+      } catch (e) {
+        result.errors.push(`${d.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return result;
+  }
+
+  // Ссылка на один файл: GitHub blob переводим в raw, остальное берём как есть.
+  let url = input.trim();
+  if (src && !src.isDir) url = `https://raw.githubusercontent.com/${src.owner}/${src.repo}/${src.ref}/${src.path}`;
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("Некорректная ссылка");
+  }
+  if (parsedUrl.protocol !== "https:") throw new Error("Нужна ссылка https://");
+  const fallback = parsedUrl.pathname.split("/").filter(Boolean).slice(-2, -1)[0] ?? "skill";
+  const entry = parseSkillMd(await fetchText(url), fallback);
+  if (!entry) throw new Error("В файле нет блока frontmatter (---) или инструкции");
+  add({ ...entry, detail: url });
+  return result;
+}

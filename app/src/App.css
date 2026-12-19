@@ -641,3 +641,6 @@ body { user-select: none; -webkit-user-select: none; }
   margin: 0; padding: 12px 14px; overflow-x: auto; font-family: var(--mono);
   font-size: 13px; line-height: 1.5; user-select: text; -webkit-user-select: text;
 }
+
+.import-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; flex-wrap: wrap; }
+.import-row .modal-search { flex: 1; min-width: 220px; }

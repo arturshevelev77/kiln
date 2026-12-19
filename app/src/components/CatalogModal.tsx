@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   addItem,
+  importFromUrl,
   loadStore,
   MCP_CATALOG,
   SKILL_CATALOG,
@@ -21,6 +22,9 @@ export default function CatalogModal({ kind, onClose, onChanged }: Props) {
   const [cName, setCName] = useState("");
   const [cDetail, setCDetail] = useState("");
   const [cDesc, setCDesc] = useState("");
+  const [importUrl, setImportUrl] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMsg, setImportMsg] = useState("");
 
   const store = loadStore();
   const installed = new Set((tab === "mcp" ? store.mcp : store.skills).map((x) => x.name));
@@ -45,6 +49,25 @@ export default function CatalogModal({ kind, onClose, onChanged }: Props) {
   function install(entry: CatalogEntry) {
     addItem(tab, entry);
     changed();
+  }
+
+  async function doImport(e: FormEvent) {
+    e.preventDefault();
+    if (!importUrl.trim() || importBusy) return;
+    setImportBusy(true);
+    setImportMsg("Загружаю…");
+    try {
+      const r = await importFromUrl(importUrl);
+      const parts = [`добавлено: ${r.added}`];
+      if (r.skipped) parts.push(`уже были: ${r.skipped}`);
+      if (r.errors.length) parts.push(`ошибки: ${r.errors.slice(0, 3).join("; ")}`);
+      setImportMsg(parts.join(", "));
+      if (r.added) changed();
+    } catch (err) {
+      setImportMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setImportBusy(false);
+    }
   }
 
   function addCustom(e: FormEvent) {
@@ -96,6 +119,20 @@ export default function CatalogModal({ kind, onClose, onChanged }: Props) {
               ? "Плагин — это MCP-сервер, он даёт модели внешние инструменты. После добавления он включён, но подключение к модели ещё не реализовано."
               : "Навык — это инструкция для модели. Активируется через «/» в поле ввода и действует на один запрос."}
           </p>
+          {tab === "skill" && (
+            <form className="import-row" onSubmit={doImport}>
+              <input
+                className="modal-search"
+                value={importUrl}
+                onChange={(e) => setImportUrl(e.target.value)}
+                placeholder="Ссылка на SKILL.md или на папку skills на GitHub"
+              />
+              <button type="submit" className="btn small-btn" disabled={importBusy || !importUrl.trim()}>
+                Импортировать
+              </button>
+              {importMsg && <span className="muted small">{importMsg}</span>}
+            </form>
+          )}
           <div className="cat-grid">
             {entries.map((en) => {
               const added = installed.has(en.name);
