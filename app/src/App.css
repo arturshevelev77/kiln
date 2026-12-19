@@ -763,3 +763,9 @@ body { user-select: none; -webkit-user-select: none; }
   border-color: transparent;
 }
 .model-card.active { border-color: var(--accent-line); }
+
+/* Как в Bionic: строки «Вызвано инструментов» и «Размышления», индикатор у активного чата, счётчик контекста */
+.steps summary { font-size: 13.5px; color: var(--muted); }
+.steps summary:hover { color: var(--text); }
+.chat-gen { margin-right: 6px; flex-shrink: 0; }
+.cf-ctx { font-size: 12px; margin-left: auto; white-space: nowrap; }

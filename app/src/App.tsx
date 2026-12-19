@@ -868,6 +868,7 @@ function App() {
                   >
                     {c.title}
                   </button>
+                  {busy && c.id === chatId && <span className="gen-dot chat-gen" aria-label="Генерируется" />}
                   <button
                     className="chat-del"
                     aria-label="Удалить чат"
@@ -926,7 +927,13 @@ function App() {
                         <span className="msg-name">{shortModelName(m.meta?.model || settings.active_model) || "Модель"}</span>
                         {(m.reasoning || (m.steps && m.steps.length > 0)) && (
                           <details className="steps" open={!m.done}>
-                            <summary>{m.done ? "Ход работы" : "Работаю…"}</summary>
+                            <summary>
+                              {(() => {
+                                const tools = (m.steps ?? []).filter((x) => x.startsWith("Вызов инструмента")).length;
+                                if (!m.done) return tools > 0 ? "Вызываю инструменты…" : "Размышляю…";
+                                return tools > 0 ? `Вызвано инструментов: ${tools}` : "Размышления завершены";
+                              })()}
+                            </summary>
                             {m.steps && m.steps.length > 0 && (
                               <ul className="step-list">
                                 {m.steps.map((st, i) => (
@@ -1324,6 +1331,11 @@ function App() {
                       <span className="muted">Последняя скорость: {stats.lastTokensPerSecond.toFixed(1)} ток/с</span>
                     ) : null}
                   </span>
+                  {!busy && messages.length > 0 && (
+                    <span className="muted cf-ctx">
+                      Контекст: {(messages.reduce((n, mm) => n + (mm.text?.length ?? 0), 0) / 3000).toFixed(1)} тыс.
+                    </span>
+                  )}
                 </div>
                 <div className="cf-right">
                   <button
